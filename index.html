@@ -2,12 +2,31 @@
 <html lang="sk" class="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="MM LAB">
     <meta name="theme-color" content="#121215">
-    <title>MM LAB | MiroMedo_fit Coaching & Performance System</title>
+    <title>MM LAB | MiroMedo_fit Coaching & Performance System</title><style>.pulse{font:500 13px/1.5 Inter,system-ui,sans-serif;color:#f5faf9;background:linear-gradient(125deg,#18332f,#171c20 55%);border:1px solid #30443f;border-radius:20px;padding:16px;container-type:inline-size}
+.pulse[hidden]{display:none}
+.pulse *{box-sizing:border-box}
+.pulse .row{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pulse h3{margin:0;font-size:17px;font-weight:800;letter-spacing:-.4px}
+.pulse small{font-size:11px;color:#b1bfbe;display:block}
+.pulse button,.pulse input{background:#101618;color:inherit;border:1px solid #364444;border-radius:10px;font:inherit;padding:8px 11px;cursor:pointer}
+.pulse button:hover,.pulse button[aria-pressed=true]{background:#69edbc;color:#09241b;border-color:transparent}
+.pulse button:focus-visible,.pulse input:focus-visible{outline:2px solid #fde68a}
+.pulse .stats{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0;gap:8px}
+.pulse strong{display:block;font-size:clamp(17px,5cqw,26px);font-weight:800;letter-spacing:-.5px;overflow-wrap:anywhere}
+.pulse .bars{display:flex;gap:4px;align-items:end;margin:12px 0 6px}
+.pulse .bars i{flex:1;background:#68eabe;border-radius:4px;min-width:0}
+.pulse .line{border-top:1px solid #354241;margin-top:12px;padding-top:12px}
+.pulse .person{display:flex;text-align:left;justify-content:space-between;align-items:center;width:100%;margin-top:6px;overflow-wrap:anywhere}
+.pulse .person:hover small{color:inherit}
+.pulse input{width:100%;margin:12px 0;cursor:text}
+.pulse summary{cursor:pointer;padding:6px 0;color:#7dedc3}
+.pulse .tag{font-weight:800;color:#77ebbf;letter-spacing:1.6px;font-size:10px}
+</style>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -175,7 +194,7 @@
         <!-- ===================================================================== -->
         <!-- SEKCIA 1: TRÉNING                                                     -->
         <!-- ===================================================================== -->
-        <section id="view-workout" class="space-y-3.5">
+        <section id="view-workout" class="space-y-3.5"><div id="mm-personal" class="pulse" hidden></div>
             <div class="card-surface p-3.5 space-y-3">
                 <div class="flex items-center justify-between gap-2">
                     <input type="text" id="workout-title" value="Dnešný tréning" placeholder="Názov tréningu..." oninput="saveWorkoutMeta()" class="flex-1 min-w-0 bg-dark-850 border border-zinc-800 rounded-xl px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-brand-500">
@@ -596,7 +615,7 @@
             <div class="card-surface p-3.5 space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
                     <div class="min-w-0">
-                        <h2 class="text-base font-black text-white">Trénerský Kokpit</h2>
+                        <h2 class="text-base font-black text-white">Trénerský prehľad</h2>
                         <p id="cockpit-role-subtitle" class="text-[11px] text-zinc-400 truncate">Prehľad klientov, biometrie, grafov a komunikácie</p>
                     </div>
                     <div class="flex items-center gap-1.5 shrink-0">
@@ -617,7 +636,7 @@
                 </select>
             </div>
 
-            <div id="coach-cockpit-body" class="space-y-3">
+            <div id="mm-team" class="pulse" hidden></div><div id="coach-cockpit-body" class="space-y-3">
                 <div class="text-center py-8 text-xs text-zinc-400">Načítavam dáta zo servera...</div>
             </div>
         </section>
@@ -1979,7 +1998,7 @@
             }
         }
 
-        function logoutTesterCode() {
+        function logoutTesterCode() {document.getElementById('mm-team').replaceChildren();
             localStorage.removeItem('mmlab_tester_session');
             currentTesterSession = null;
             closeBackupModal();
@@ -2779,7 +2798,7 @@
             if (!body) return;
             const visibleUsers = getVisibleTestersForCoach();
             const visibleCodes = new Set(visibleUsers.map(u => u.code));
-            const selectedCode = document.getElementById('cockpit-client-select')?.value || 'ALL';
+            const selectedCode = document.getElementById('cockpit-client-select')?.value || 'ALL';mmPanel.team(visibleUsers,selectedCode);
 
             if (cockpitActiveTab === 'publish') {
                 const myCode = (currentTesterSession?.code || '').toUpperCase();
@@ -3484,7 +3503,7 @@
         let expandedSuppSlots = { morning_empty: true };
 
         function getActiveProfile() { return profiles.find(p => p.id === activeProfileId) || profiles[0]; }
-        function updateHeaderProfileUI() {
+        function updateHeaderProfileUI() {mmPanel.personal();
             const prof = getActiveProfile();
             const nameEl = document.getElementById('header-profile-name');
             const dotEl = document.getElementById('header-profile-dot');
@@ -5919,7 +5938,7 @@
             `;
         }
 
-        function renderActiveWorkout() {
+        function renderActiveWorkout() {mmPanel.personal();
             const container = document.getElementById('active-exercises-container');
             const emptyState = document.getElementById('empty-workout-state');
             updateWorkoutStatsHeader();
@@ -6181,7 +6200,7 @@
             `;
         }
 
-        function renderHistory() {
+        function renderHistory() {mmPanel.personal();
             const container = document.getElementById('history-list'), badge = document.getElementById('history-count-badge');
             if (!container) return;
             const allProfileWorkouts = workoutHistory.filter(w => (w.profileId || 'me') === activeProfileId);
@@ -6408,5 +6427,88 @@
             });
         });
     </script>
-</body>
+<script>const mmPanel=(()=>{
+const el=id=>document.getElementById(id), fmt=n=>Math.round(n).toLocaleString('sk-SK')
+let period=7, filter='all', query=''
+function records(history,id='me'){
+ const today=Date.parse(getTodayISO())
+ return (Array.isArray(history)?history:[]).filter(w=>w&&(w.profileId||'me')===id).map(w=>{
+ const parts=String(w.date||'').replace(/\s/g,'').split('.')
+ const date=w.isoDate?.slice(0,10)|| (parts.length===3?parts.reverse().map(x=>x.padStart(2,'0')).join('-'):'')
+ return {age:(today-Date.parse(date))/86400000,date,min:+w.durationMin||0,kg:+w.totalVolume||0}
+ }).filter(w=>Number.isInteger(w.age)&&w.age>=0).sort((a,b)=>a.age-b.age)
+}
+function button(label,on,action){return '<button type="button" aria-pressed="'+on+'" onclick="mmPanel.'+action+'">'+label+'</button>'}
+function chart(rows,n){
+ const days=Array(n).fill(0), sums=[0,0,0], prev=[0,0,0]
+ for(const w of rows){
+ if(w.age>=2*n) continue
+ if(w.age<n) days[n-1-w.age]++
+ const target=w.age<n?sums:prev
+ target[0]++;target[1]+=w.min;target[2]+=w.kg
+ }
+ const peak=Math.max(1,...days)
+ const start=new Date();start.setDate(start.getDate()-n+1)
+ return '<div class="stats">'+['Tréningy','Minúty','Objem (kg)'].map((label,i)=>{
+ const d=sums[i]-prev[i]
+ return '<div><small>'+label+'</small><strong>'+fmt(sums[i])+'</strong><small>'+(prev[0]?(d>0?'+':'')+fmt(d):'—')+'</small></div>'
+ }).join('')+'</div><small>'+(prev[0]?'Zmena oproti predošlému obdobiu rovnakej dĺžky':'V predošlom období nie sú záznamy na porovnanie.')+'</small><div class="bars" aria-hidden="true">'+days.map(v=>'<i style="height:'+(v?10+32*v/peak:4)+'px;opacity:'+(v?1:.2)+'"></i>').join('')+'</div><div class="row"><small>'+start.toLocaleDateString('sk-SK')+'</small><small>Dní s tréningom · '+days.filter(Boolean).length+'</small><small>Dnes</small></div>'
+}
+function personal(){
+ const box=el('mm-personal')
+ if(!box)return
+ box.hidden=activeWorkout.length>0
+ if(box.hidden)return
+ const rows=records(workoutHistory,activeProfileId)
+ box.innerHTML='<div class="row"><div><div class="tag">MM LAB / VÝKON</div><h3>Môj progres</h3></div><div>'+[7,28].map(n=>button(n+' dní',n===period,'range('+n+')')).join(' ')+'</div></div>'+chart(rows,period)+'<div class="line row"><small>'+(rows.length?'Posledný tréning · '+rows[0].date.split('-').reverse().join('. '):'Začni výberom tréningu zo splitov.')+'</small><button onclick="switchTab(\''+(rows.length?'history':'splits')+'\')">'+(rows.length?'História':'Vybrať split')+' →</button></div>'
+}
+function team(users,selected){
+ const box=el('mm-team')
+ if(!box)return
+ box.hidden=true;box.replaceChildren()
+ if(cockpitActiveTab!=='overview'||!isTrainerOrAdmin())return
+ if(selected!=='ALL'){
+ const state=users.some(u=>u.code===selected)&&cockpitUserStatesCache[selected]?.state_json
+ box.hidden=false
+ box.innerHTML='<div class="row"><h3>Posledných 7 dní</h3><button onclick="mmPanel.pick(\'ALL\')">← Späť</button></div>'+(state?chart(records(state.workoutHistory),7):'<small>Údaje nie sú dostupné.</small>')
+ return
+ }
+ const clients=users.filter(u=>(u.role||'client')==='client'&&u.is_active!==false).map(u=>{
+ const st=cockpitUserStatesCache[u.code]?.state_json
+ const rows=records(st?.workoutHistory)
+ const count=rows.filter(w=>w.age<7).length
+ return {u,count,status:!rows.length?'unknown':count?'active':'pause',age:rows[0]?.age,missing:!st}
+ }).sort((a,b)=>(b.age??-1)-(a.age??-1))
+ if(!clients.length)return
+ box.hidden=false
+ box.innerHTML='<div class="tag">MM LAB / KLIENTI</div><h3>Aktivita za 7 dní</h3><input type="search" aria-label="Hľadať klienta" placeholder="Hľadať podľa mena"><div class="row" id="mm-filters"></div><div id="mm-list" style="max-height:300px;overflow:auto;margin-top:8px"></div><small class="line">Podľa poslednej synchronizácie osobného profilu. Chýbajúci záznam nemusí znamenať vynechaný tréning.</small>'
+ const input=box.querySelector('input')
+ input.value=query
+ input.oninput=()=>{query=input.value;list()}
+ function list(){
+ const filters=el('mm-filters'),listBox=el('mm-list')
+ filters.replaceChildren();listBox.replaceChildren()
+ for(const [key,label] of Object.entries({all:'Všetci',pause:'Bez tréningu 7+ dní',active:'Aktívni',unknown:'Bez údajov'})){
+ const b=document.createElement('button')
+ b.textContent=label+' · '+clients.filter(c=>key==='all'||key===c.status).length
+ b.setAttribute('aria-pressed',String(filter===key))
+ b.onclick=()=>{filter=key;list()};filters.append(b)
+ }
+ const norm=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+ for(const c of clients){
+ if((filter!=='all'&&filter!==c.status)||!norm(c.u.name).includes(norm(query.trim())))continue
+ const b=document.createElement('button')
+ b.className='person';b.innerHTML='<span><b></b><small></small></span><span>→</span>'
+ b.querySelector('b').textContent=c.u.name||'Klient'
+ b.querySelector('small').textContent=c.missing?'Bez synchronizácie':c.age==null?'Bez datovaných tréningov':'Tréningy za 7 dní · '+c.count+'  /  Posledný '+(c.age===0?'dnes':c.age===1?'včera':'pred '+c.age+' dňami')
+ b.onclick=()=>pick(c.u.code);listBox.append(b)
+ }
+ if(!listBox.children.length)listBox.textContent='Nenašli sa žiadni klienti.'
+ }
+ list()
+}
+function pick(code){el('cockpit-client-select').value=code;renderCoachCockpitContent();el('mm-team').scrollIntoView({block:'center'})}
+return {personal,team,pick,range(n){period=n;personal()}}
+})()
+;</script></body>
 </html>
