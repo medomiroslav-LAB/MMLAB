@@ -24,7 +24,16 @@ main{padding:clamp(24px,8vh,86px) 0}
 .stripes{position:absolute;height:135%;width:80%;background-size:100% 100%;opacity:.12;transform:skew(-20deg) translateX(24%)}
 .word{position:relative;font:italic 1000 clamp(80px,13vw,148px)/.79 Arial,sans-serif;letter-spacing:-.095em;padding-right:.12em}
 .word span{color:var(--accent)}
-#auth{padding:clamp(32px,6vw,76px)}
+#auth,#submitted{padding:clamp(32px,6vw,76px);min-width:0}
+.names{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.names label{min-width:0;margin:0}
+.names input{margin-top:7px;min-width:0}
+#registrations{padding:22px;border-radius:18px;border:1px solid #335347;background:#152621;margin-bottom:16px}
+#registrations p{margin:8px 0 16px}
+#groupMessage,#contact{color:var(--accent);font-size:14px;overflow-wrap:anywhere;margin-top:8px}
+#requests .record{flex-wrap:wrap;border-bottom:0;border-top:1px solid #345047;margin-top:18px;padding:16px 0 0}
+#requests .record div{overflow-wrap:anywhere;min-width:0}
+#requests small{display:block}
 h1,h2,p{margin:0;line-height:1.2}
 h1{font-size:clamp(31px,4vw,42px);letter-spacing:-1.6px}
 h2{font-size:22px;letter-spacing:-.6px}
@@ -73,7 +82,9 @@ dialog::backdrop{background:#040706bd}
   header,main{width:90%}
   #login{grid-template-columns:1fr}
   .poster{display:none}
-  #auth{padding:30px 21px}
+  #auth,#submitted{padding:30px 21px}
+  .names{grid-template-columns:1fr}
+  #registrations{padding:16px}
   .stats{justify-content:space-between;padding:18px;row-gap:24px}
   .graph{flex-basis:100%}
   .brand{font-size:19px}
@@ -101,10 +112,13 @@ dialog::backdrop{background:#040706bd}
     <form id="auth">
       <h1 id="authTitle">Prihlásenie</h1>
       <p id="authHelp">Nový klient? Registráciu otvoríš cez odkaz od trénera.</p>
-      <label id="nameField" hidden>Meno v denníku<input name="name" disabled autocomplete="name" required maxlength="80"></label>
+      <div class="names" id="nameField" hidden>
+        <label>Meno<input name="first" disabled autocomplete="given-name" required maxlength="39" placeholder="Jana"></label>
+        <label>Priezvisko<input name="last" disabled autocomplete="family-name" required maxlength="40" placeholder="Nováková"></label>
+      </div>
       <label>E-mail<input type="email" name="email" required autocomplete="username" placeholder="meno@priklad.sk" maxlength="254"></label>
       <label for="password" id="passwordLabel">Heslo</label>
-      <div class="password">
+      <div class="password" id="passwordBox">
         <input id="password" type="password" name="password" required autocomplete="current-password" maxlength="200">
         <button type="button" id="reveal">Zobraziť</button>
       </div>
@@ -112,13 +126,29 @@ dialog::backdrop{background:#040706bd}
       <button class="primary"><span id="authAction">Prihlásiť sa</span><span>→</span></button>
       <button id="backLogin" type="button" hidden>Už mám účet</button>
     </form>
+    <div id="submitted" hidden role="status">
+      <h1>Žiadosť je odoslaná</h1>
+      <p>Po schválení ti tréner pošle na zadaný e-mail aktivačný odkaz. Cez tento odkaz si nastavíš heslo.</p>
+      <button class="secondary" id="returnLogin">Späť na prihlásenie</button>
+    </div>
   </section>
   <section id="account" hidden>
     <div class="eyebrow" id="role"></div>
     <div class="heading"><h1 id="greeting"></h1><button class="secondary" id="reload">Obnoviť údaje</button></div>
     <div id="coach" hidden>
+      <section id="registrations">
+        <h2>Registrácia klientov</h2>
+        <p>Jeden odkaz môžeš poslať viacerým ľuďom. Každú žiadosť schváliš samostatne.</p>
+        <div class="inviteRow">
+          <input readonly id="groupLink" aria-label="Registračný odkaz">
+          <button type="button" id="copyGroup" class="primary" disabled>Kopírovať odkaz</button>
+          <button type="button" id="rotateGroup" disabled>Vymeniť odkaz</button>
+        </div>
+        <div id="groupMessage" role="status"></div>
+        <div id="requests"></div>
+      </section>
       <details id="invitations">
-        <summary>Pozvať klienta</summary>
+        <summary>Individuálne pozvánky</summary>
         <form id="inviteForm">
           <label for="inviteEmail">E-mail klienta</label>
           <div class="inviteRow">
@@ -141,6 +171,7 @@ dialog::backdrop{background:#040706bd}
       </details>
       <label for="clients">Moji klienti</label>
       <select id="clients"></select>
+      <div id="contact"></div>
     </div>
     <div id="journal" hidden>
       <div class="heading">
@@ -184,9 +215,15 @@ const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
 let accessToken;
 let expiryTimer;
 const inviteApi = '/functions/v1/mm2-invitations';
-let invitation = new URLSearchParams(location.hash.slice(1)).get('pozvanka');
+const betaUrl = 'https://medomiroslav-lab.github.io/MMLAB/beta/';
+const params = new URLSearchParams(location.hash.slice(1));
+let invitation = params.get('pozvanka');
 if (invitation && !/^[a-f0-9]{64}$/.test(invitation)) invitation = null;
-if (location.hash && location.protocol === 'https:') history.replaceState(null,'',location.pathname);
+const activating = invitation && params.get('aktivacia') === '1';
+let group = invitation ? null : params.get('registracia');
+if (group && !/^[a-f0-9-]{36}$/.test(group)) group = null;
+if (!group && location.hash && location.protocol === 'https:') history.replaceState(null,'',location.pathname);
+let contacts = new Map();
 let inviteRevision = 0;
 let deliveryId;
 
@@ -253,6 +290,14 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  contacts.clear();
+  byId('contact').replaceChildren();
+  byId('requests').replaceChildren();
+  byId('groupLink').value = '';
+  byId('groupMessage').textContent = '';
+  byId('copyGroup').disabled = byId('rotateGroup').disabled = true;
+  byId('submitted').hidden = true;
+  loginForm.hidden = false;
   inviteRevision++;
   clearDelivery();
   byId('invitations').open = false;
@@ -268,8 +313,11 @@ function showLogin(message = '') {
   for (const id of ['clients','role','greeting','saveError']) byId(id).replaceChildren();
   workoutForm.reset();
   loginForm.reset();
-  byId('nameField').hidden = byId('backLogin').hidden = !invitation;
-  loginForm.elements.namedItem('name').disabled = !invitation;
+  const askName = Boolean(group || (invitation && !activating));
+  byId('nameField').hidden = !askName;
+  byId('backLogin').hidden = !(invitation || group);
+  for (const field of ['first','last']) loginForm.elements.namedItem(field).disabled = !askName;
+  byId('passwordBox').hidden = byId('passwordLabel').hidden = byId('password').disabled = Boolean(group);
   byId('authTitle').textContent = invitation ? 'Pozvánka do MM LAB' : 'Prihlásenie';
   byId('authHelp').textContent = invitation
     ? 'Použi adresu, na ktorú ti prišla pozvánka. Registráciou sprístupníš svoj denník trénerovi, ktorý ťa pozval.'
@@ -278,6 +326,15 @@ function showLogin(message = '') {
   byId('password').autocomplete = invitation ? 'new-password' : 'current-password';
   byId('password').minLength = invitation ? 12 : 1;
   byId('authAction').textContent = invitation ? 'Registrovať sa' : 'Prihlásiť sa';
+  if (group) {
+    byId('authTitle').textContent = 'Registrácia klienta';
+    byId('authHelp').textContent = 'Tvoje meno a e-mail uvidí tréner, ktorý ti poslal odkaz. Po schválení ti pošle e-mail na nastavenie hesla.';
+    byId('authAction').textContent = 'Odoslať žiadosť';
+  } else if (invitation && activating) {
+    byId('authTitle').textContent = 'Aktivácia účtu';
+    byId('authHelp').textContent = 'Zadaj rovnaký e-mail ako v žiadosti a vytvor si heslo. Tvoj tréner potom uvidí tvoje tréningy.';
+    byId('authAction').textContent = 'Aktivovať účet';
+  }
   byId('password').type = 'password';
   byId('reveal').textContent = 'Zobraziť';
   byId('status').hidden = true;
@@ -300,6 +357,7 @@ function showAccount(user) {
   choices.replaceChildren();
   if (coach) {
     loadInvitations();
+    loadRegistrationPanel(user);
     for (const client of user.clients) choices.add(new Option(client.name, client.id));
     if (!choices.length) {
       byId('notice').textContent = 'Zatiaľ nemáš pridelených klientov.';
@@ -314,6 +372,7 @@ async function loadJournal() {
   const version = revision;
   const coach = currentUser.role === 'coach';
   const userId = coach ? byId('clients').value : currentUser.id;
+  byId('contact').textContent = coach ? contacts.get(userId) || '' : '';
   try {
     const days = lastWeek();
     const workouts = await api('/rest/v1/mm2_workouts?select=day,title,minutes&owner_id=eq.' +
@@ -360,8 +419,11 @@ async function loadJournal() {
 byId('clients').onchange = loadJournal;
 byId('backLogin').onclick = () => {
   invitation = null;
+  group = null;
+  if (location.protocol==='https:') history.replaceState(null,'',location.pathname);
   showLogin();
 };
+byId('returnLogin').onclick = () => byId('backLogin').click();
 byId('reveal').onclick = () => {
   const input = byId('password');
   input.type = input.type === 'password' ? 'text' : 'password';
@@ -376,8 +438,15 @@ loginForm.onsubmit = async event => {
     const email = data.email.trim().toLowerCase();
     byId('backLogin').disabled = true;
     byId('error').textContent = '';
+    if (group) {
+      await api(inviteApi,{action:'apply',link:group,email,first:data.first,last:data.last});
+      loginForm.reset();
+      loginForm.hidden = true;
+      byId('submitted').hidden = false;
+      return;
+    }
     if (invitation) {
-      await api(inviteApi,{action:'register',token:invitation,email,name:data.name,password:data.password});
+      await api(inviteApi,{action:'register',token:invitation,email,first:data.first,last:data.last,password:data.password});
       invitation = null;
     }
     const session = await api('/auth/v1/token?grant_type=password',{email:await loginAddress(email),password:data.password});
@@ -387,7 +456,7 @@ loginForm.onsubmit = async event => {
     showAccount(user);
   } catch (error) {
     if (accessToken) await api('/auth/v1/logout?scope=local',{}).catch(() => {});
-    if (invitation) byId('error').textContent = error.message;
+    if (invitation || group) byId('error').textContent = error.message;
     else showLogin(error.message);
   } finally {
     submit.disabled = false;
@@ -486,18 +555,16 @@ async function loadInvitations() {
   }
 }
 
-byId('inviteForm').onsubmit = async event => {
-  event.preventDefault();
+async function prepareInvitation(email,submit,requestId) {
   const user = currentUser;
-  const submit = byId('inviteForm').querySelector('button');
-  const email = byId('inviteEmail').value.trim().toLowerCase();
+  byId('invitations').open = true;
   submit.disabled = true;
   clearDelivery();
   byId('inviteStatus').textContent = 'Vytváram pozvánku…';
   try {
-    const result = await api(inviteApi,{action:'invite',email});
+    const result = await api(inviteApi, requestId ? {action:'approve',id:requestId} : {action:'invite',email});
     if (currentUser !== user) return;
-    const link = 'https://medomiroslav-lab.github.io/MMLAB/beta/#pozvanka=' + result.token;
+    const link = betaUrl + '#pozvanka=' + result.token + (requestId ? '&aktivacia=1' : '');
     const body = ['Ahoj,', '', user.name + ' ťa pozýva do MM LAB 2.0 na testovanie tréningového denníka.',
       'Otvor odkaz a zaregistruj sa svojou adresou ' + email + '. Po registrácii bude tvoj tréner vidieť tvoje tréningy.',
       '',link,'','Odkaz platí 72 hodín a dá sa použiť iba raz. Prosím, neposielaj ho ďalej.'].join('\n');
@@ -509,10 +576,102 @@ byId('inviteForm').onsubmit = async event => {
     byId('shareLink').value = link;
     byId('inviteStatus').textContent = '';
     byId('inviteForm').reset();
+    if (requestId) {
+      byId('delivery').scrollIntoView({block:'center'});
+      await loadRegistrationPanel(user);
+    }
     await loadInvitations();
   } catch (error) {
     if (currentUser === user) byId('inviteStatus').textContent = error.message;
   } finally { submit.disabled = false; }
+}
+byId('inviteForm').onsubmit = event => {
+  event.preventDefault();
+  prepareInvitation(byId('inviteEmail').value.trim().toLowerCase(),byId('inviteForm').querySelector('button'));
+};
+let panelRevision = 0;
+async function loadRegistrationPanel(user) {
+  const version = ++panelRevision;
+  const message = byId('groupMessage');
+  try {
+    const [links,requests,accepted] = await Promise.all([
+      api('/rest/v1/mm2_coach_links?select=link_id'),
+      api('/rest/v1/mm2_requests?select=id,first_name,last_name,email,created_at&order=created_at.desc'),
+      api('/rest/v1/mm2_invites?select=client_id,email&accepted_at=not.is.null&client_id=not.is.null')
+    ]);
+    if (user !== currentUser || version !== panelRevision) return;
+    contacts = new Map(accepted.map(row => [row.client_id,row.email]));
+    byId('contact').textContent = contacts.get(byId('clients').value) || '';
+    byId('groupLink').value = links.length ? betaUrl + '#registracia=' + links[0].link_id : '';
+    byId('copyGroup').disabled = byId('rotateGroup').disabled = !links.length;
+    const list = byId('requests');
+    list.replaceChildren();
+    for (const row of requests) {
+      const item = document.createElement('div');
+      item.className = 'record';
+      const description = document.createElement('div');
+      const name = document.createElement('b');
+      name.textContent = row.first_name + ' ' + row.last_name;
+      const address = document.createElement('small');
+      address.textContent = row.email;
+      description.append(name,address);
+      const actions = document.createElement('div');
+      actions.className = 'inviteRow';
+      const approve = document.createElement('button');
+      approve.className = 'primary';
+      approve.textContent = 'Schváliť a pripraviť e-mail';
+      const reject = document.createElement('button');
+      reject.textContent = 'Odmietnuť';
+      const expired = Date.now() - Date.parse(row.created_at) >= 14 * 86400000;
+      if (expired) approve.textContent = 'Žiadosť vypršala';
+      approve.disabled = expired;
+      approve.onclick = async () => {
+        reject.disabled = true;
+        await prepareInvitation(row.email,approve,row.id);
+        reject.disabled = false;
+      };
+      reject.onclick = async () => {
+        if (!confirm('Odmietnuť žiadosť pre ' + row.email + '?')) return;
+        reject.disabled = approve.disabled = true;
+        try {
+          await api(inviteApi,{action:'reject',id:row.id});
+          if (currentUser === user) await loadRegistrationPanel(user);
+        } catch (error) {
+          if (currentUser === user) message.textContent = error.message;
+          reject.disabled = false;
+          approve.disabled = expired;
+        }
+      };
+      actions.append(approve,reject);
+      item.append(description,actions);
+      list.append(item);
+    }
+  } catch (error) {
+    if (currentUser === user && version === panelRevision) message.textContent = error.message;
+  }
+}
+byId('copyGroup').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(byId('groupLink').value);
+    byId('groupMessage').textContent = 'Registračný odkaz je skopírovaný.';
+  } catch {
+    byId('groupLink').select();
+    byId('groupMessage').textContent = 'Skopíruj označený odkaz.';
+  }
+};
+byId('rotateGroup').onclick = async () => {
+  if (!confirm('Vymeniť odkaz? Pôvodný registračný odkaz prestane fungovať. Odoslané žiadosti zostanú platné.')) return;
+  const user = currentUser;
+  byId('rotateGroup').disabled = byId('copyGroup').disabled = true;
+  try {
+    await api(inviteApi,{action:'rotate'});
+    if (currentUser !== user) return;
+    byId('groupLink').value = '';
+    byId('groupMessage').textContent = 'Odkaz bol vymenený.';
+    await loadRegistrationPanel(user);
+  } catch (error) {
+    if (currentUser === user) byId('groupMessage').textContent = error.message + ' Obnov údaje.';
+  }
 };
 byId('copyInvite').onclick = async () => {
   const link = byId('shareLink');
