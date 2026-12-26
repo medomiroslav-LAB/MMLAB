@@ -45,6 +45,11 @@ input,select,textarea{width:100%;display:block;background:#101514}
 textarea{resize:vertical}
 .plan-content{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e6e1;margin:8px 0}
 .plan-card{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
+.split-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.split-fields input{margin-top:7px}
+.split-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--edge)}
+.split-row span{overflow-wrap:anywhere;min-width:0}
+.split-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 button{cursor:pointer;background:transparent;font-weight:650;font-size:15px}
 button:hover{filter:brightness(1.13);border-color:var(--accent)}
 button:disabled{opacity:.6;cursor:wait}
@@ -160,6 +165,24 @@ dialog::backdrop{background:#040706bd}
       </form>
     </details>
     <div id="coach" hidden>
+      <details class="catalog" id="splitSection">
+        <summary>Moje tréningové splity</summary>
+        <form id="splitForm">
+          <label for="splitName">Názov splitu</label>
+          <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
+          <label for="splitExercise">Cvik</label>
+          <select id="splitExercise"></select>
+          <div class="split-fields">
+            <label>Série<input id="splitSets" type="number" min="1" max="12" value="3"></label>
+            <label>Opakovania<input id="splitReps" type="text" maxlength="30" value="8–12"></label>
+          </div>
+          <button type="button" id="addSplitExercise">Pridať cvik</button>
+          <div id="splitDraft"></div>
+          <button class="primary password-submit">Uložiť split</button>
+        </form>
+        <div id="splitStatus" role="status"></div>
+        <div id="splitList"></div>
+      </details>
       <section id="registrations">
         <h2>Registrácia klientov</h2>
         <p>Jeden odkaz môžeš poslať viacerým ľuďom. Každú žiadosť schváliš samostatne.</p>
@@ -257,6 +280,9 @@ let revision = 0;
 let dayToday;
 let plansRevision = 0;
 let planRequestId = null;
+let splitRevision = 0;
+let splitDraft = [];
+let splitRequestId = null;
 
 const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
@@ -371,6 +397,14 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  splitRevision++;
+  splitDraft = [];
+  splitRequestId = null;
+  byId('splitForm').reset();
+  byId('splitDraft').replaceChildren();
+  byId('splitList').replaceChildren();
+  byId('splitStatus').textContent = '';
+  byId('splitSection').open = false;
   plansRevision++;
   planRequestId = null;
   byId('plans').hidden = true;
@@ -454,6 +488,7 @@ function showAccount(user) {
   if (coach) {
     loadInvitations();
     loadRegistrationPanel(user);
+    loadSplits();
     for (const client of user.clients) choices.add(new Option(client.name, client.id));
     if (!choices.length) {
       byId('notice').textContent = 'Zatiaľ nemáš pridelených klientov.';
@@ -538,6 +573,146 @@ byId('clients').onchange = () => {
   loadJournal();
   loadPlans();
 };
+
+for (const exercise of exercisesCatalog) {
+  byId('splitExercise').add(new Option(exercise.name, exercise.id));
+}
+
+function renderSplitDraft() {
+  const list = byId('splitDraft');
+  list.replaceChildren();
+  splitDraft.forEach((exercise, index) => {
+    const row = document.createElement('div');
+    row.className = 'split-row';
+    const name = document.createElement('span');
+    name.textContent = exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps;
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Odobrať';
+    remove.setAttribute('aria-label', 'Odobrať ' + exercise.name);
+    remove.onclick = () => {
+      splitDraft.splice(index, 1);
+      splitRequestId = null;
+      renderSplitDraft();
+    };
+    row.append(name, remove);
+    list.append(row);
+  });
+}
+
+byId('addSplitExercise').onclick = () => {
+  const selected = exercisesCatalog.find(item => item.id === byId('splitExercise').value);
+  const sets = Number(byId('splitSets').value);
+  const reps = byId('splitReps').value.trim();
+  if (!selected || !Number.isInteger(sets) || sets < 1 || sets > 12 || !reps || reps.length > 30) {
+    byId('splitStatus').textContent = 'Vyber cvik, počet sérií od 1 do 12 a vyplň opakovania.';
+    return;
+  }
+  if (splitDraft.length >= 40) {
+    byId('splitStatus').textContent = 'Split môže obsahovať najviac 40 cvikov.';
+    return;
+  }
+  splitDraft.push({ id:selected.id, name:selected.name, sets, reps });
+  splitRequestId = null;
+  byId('splitStatus').textContent = '';
+  renderSplitDraft();
+};
+
+byId('splitName').oninput = () => { splitRequestId = null; };
+byId('splitForm').onsubmit = async event => {
+  event.preventDefault();
+  const user = currentUser;
+  const name = byId('splitName').value.trim();
+  const button = byId('splitForm').querySelector('button[type="submit"]') ||
+    byId('splitForm').querySelector('button.primary');
+  if (!name || !splitDraft.length) {
+    byId('splitStatus').textContent = 'Vyplň názov a pridaj aspoň jeden cvik.';
+    return;
+  }
+  if (!splitRequestId) splitRequestId = crypto.randomUUID();
+  button.disabled = true;
+  const draftVersion = JSON.stringify([name,splitDraft]);
+  byId('splitStatus').textContent = 'Ukladám split…';
+  try {
+    await api('/rest/v1/mm2_splits', {id:splitRequestId,name,exercises:splitDraft});
+    if (currentUser !== user) return;
+    if (draftVersion === JSON.stringify([byId('splitName').value.trim(),splitDraft])) {
+      byId('splitForm').reset();
+      splitDraft = [];
+      splitRequestId = null;
+      renderSplitDraft();
+    }
+    await loadSplits();
+    if (currentUser === user) byId('splitStatus').textContent = 'Split je uložený.';
+  } catch {
+    if (currentUser === user) byId('splitStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj zoznam splitov.';
+  } finally { button.disabled = false; }
+};
+
+async function loadSplits() {
+  const version = ++splitRevision;
+  const user = currentUser;
+  try {
+    const splits = await api('/rest/v1/mm2_splits?select=id,name,exercises&order=created_at.desc');
+    if (version !== splitRevision || user !== currentUser) return;
+    const list = byId('splitList');
+    list.replaceChildren();
+    if (!splits.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'Zatiaľ nemáš uložený split.';
+      list.append(empty);
+    }
+    for (const split of splits) {
+      if (!Array.isArray(split.exercises)) continue;
+      const card = document.createElement('article');
+      card.className = 'plan-card';
+      const title = document.createElement('strong');
+      title.textContent = split.name;
+      const lines = document.createElement('p');
+      lines.className = 'plan-content';
+      const formatted = split.exercises.map(item => String(item.name || '') + ' – ' +
+        String(item.sets || '') + ' série × ' + String(item.reps || '')).join('\n');
+      lines.textContent = formatted;
+      const send = document.createElement('button');
+      send.type = 'button';
+      send.className = 'primary';
+      send.textContent = 'Odoslať vybranému klientovi';
+      let requestId = null;
+      let target = null;
+      send.onclick = async () => {
+        const clientId = byId('clients').value;
+        const clientName = byId('clients').selectedOptions[0]?.text || '';
+        if (!clientId) {
+          byId('splitStatus').textContent = 'Najprv pridaj klienta.';
+          return;
+        }
+        if (target !== clientId || !requestId) {
+          requestId = crypto.randomUUID();
+          target = clientId;
+        }
+        send.disabled = true;
+        try {
+          await api('/rest/v1/mm2_training_plans', {
+            id:requestId,client_id:clientId,title:split.name,exercises:formatted
+          });
+          if (currentUser !== user || version !== splitRevision) return;
+          requestId = null;
+          target = null;
+          byId('splitStatus').textContent = 'Split bol odoslaný klientovi ' + clientName + '.';
+          await loadPlans();
+        } catch {
+          if (currentUser === user && version === splitRevision) {
+            byId('splitStatus').textContent = 'Odoslanie sa nepodarilo potvrdiť. Skontroluj plány klienta pred ďalším pokusom.';
+          }
+        } finally { send.disabled = false; }
+      };
+      card.append(title,lines,send);
+      list.append(card);
+    }
+  } catch (error) {
+    if (version === splitRevision && user === currentUser) byId('splitStatus').textContent = error.message;
+  }
+}
 
 async function loadPlans() {
   const version = ++plansRevision;
