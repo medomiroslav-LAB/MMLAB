@@ -94,6 +94,16 @@ summary{cursor:pointer;color:var(--accent);font-weight:700}
 time{font-size:13px;display:block}
 dialog{background:#191f1e;color:inherit;border:1px solid var(--edge);border-radius:20px;padding:26px;width:min(94%,440px)}
 dialog::backdrop{background:#040706bd}
+.session-dialog{max-height:90vh;overflow:auto;width:min(94%,600px)}
+.session-hint{margin:12px 0}
+.session-exercise{padding:16px 0;border-top:1px solid var(--edge)}
+.session-exercise h3{margin:0 0 8px;overflow-wrap:anywhere}
+.set-row{display:grid;grid-template-columns:32px 1fr 1fr auto;align-items:end;gap:8px;margin:10px 0}
+.set-row label{margin:0;font-size:12px;min-width:0}
+.set-row input[type=number]{padding:10px 8px;margin-top:3px}
+.set-row input[type=checkbox]{width:22px;height:22px;margin:0 4px 11px}
+.set-number{padding-bottom:10px;color:var(--muted)}
+#sessionStatus:not(:empty){margin-top:12px;color:#ffcf94}
 @media(max-width:700px){
   header,main{width:90%}
   #login{grid-template-columns:1fr}
@@ -222,6 +232,7 @@ dialog::backdrop{background:#040706bd}
     </div>
     <section id="plans" class="catalog" hidden>
       <div class="heading"><h2 id="plansHeading">Tréningové plány</h2></div>
+      <button id="resumeSession" class="secondary" type="button" hidden>Pokračovať v rozpísanom tréningu</button>
       <form id="planForm" hidden>
         <label for="planTitle">Názov plánu</label>
         <input id="planTitle" name="title" maxlength="80" required placeholder="Napríklad Tréning A">
@@ -270,6 +281,20 @@ dialog::backdrop{background:#040706bd}
     </div>
   </form>
 </dialog>
+<dialog id="sessionDialog" class="session-dialog">
+  <form id="sessionForm">
+    <h2 id="sessionTitle"></h2>
+    <p class="session-hint">Zapíš váhu v kilogramoch a počet opakovaní. Zaškrtni odcvičené série.</p>
+    <div id="sessionExercises"></div>
+    <label for="sessionMinutes">Trvanie v minútach</label>
+    <input id="sessionMinutes" type="number" min="1" max="1440" required>
+    <div id="sessionStatus" role="status"></div>
+    <div class="heading">
+      <button class="secondary" id="sessionCancel" type="button">Zatvoriť</button>
+      <button class="primary" id="sessionSave">Uložiť tréning</button>
+    </div>
+  </form>
+</dialog>
 <script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}];
 'use strict';
 const byId = id => document.getElementById(id);
@@ -283,6 +308,8 @@ let planRequestId = null;
 let splitRevision = 0;
 let splitDraft = [];
 let splitRequestId = null;
+let sessionDraft = null;
+let sessionSaving = false;
 
 const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
@@ -397,6 +424,9 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  sessionDraft = null;
+  byId('sessionDialog').close();
+  byId('sessionExercises').replaceChildren();
   splitRevision++;
   splitDraft = [];
   splitRequestId = null;
@@ -507,7 +537,7 @@ async function loadJournal() {
   byId('contact').textContent = coach ? contacts.get(userId) || '' : '';
   try {
     const days = lastWeek();
-    const workouts = await api('/rest/v1/mm2_workouts?select=id,day,title,minutes&owner_id=eq.' +
+    const workouts = await api('/rest/v1/mm2_workouts?select=id,day,title,minutes,exercise_results&owner_id=eq.' +
       encodeURIComponent(userId) + '&order=day.desc,created_at.desc');
     if (version !== revision) return;
     dayToday = days.at(-1);
@@ -559,6 +589,21 @@ async function loadJournal() {
         item.append(remove);
       }
       byId('history').append(item);
+      if (Array.isArray(row.exercise_results) && row.exercise_results.length) {
+        const detail = document.createElement('details');
+        const summary = document.createElement('summary');
+        summary.textContent = 'Zobraziť série';
+        detail.append(summary);
+        for (const exercise of row.exercise_results) {
+          const line = document.createElement('p');
+          line.className = 'plan-content';
+          const sets = Array.isArray(exercise.sets) ? exercise.sets : [];
+          line.textContent = String(exercise.name || 'Cvik') + '\n' +
+            sets.map((set,index) => (index + 1) + '. séria · ' + set.weight + ' kg × ' + set.reps).join('\n');
+          detail.append(line);
+        }
+        byId('history').append(detail);
+      }
     }
     if (!workouts.length) byId('history').textContent = 'Zatiaľ bez tréningov.';
     byId('journal').hidden = false;
@@ -693,7 +738,7 @@ async function loadSplits() {
         send.disabled = true;
         try {
           await api('/rest/v1/mm2_training_plans', {
-            id:requestId,client_id:clientId,title:split.name,exercises:formatted
+            id:requestId,client_id:clientId,title:split.name,exercises:formatted,exercise_items:split.exercises
           });
           if (currentUser !== user || version !== splitRevision) return;
           requestId = null;
@@ -720,12 +765,13 @@ async function loadPlans() {
   const coach = user.role === 'coach';
   const clientId = coach ? byId('clients').value : user.id;
   byId('plans').hidden = false;
+  byId('resumeSession').hidden = coach || !readSessionDraft(user.id);
   byId('planForm').hidden = !coach;
   byId('plansHeading').textContent = coach ? 'Plány · ' + byId('clients').selectedOptions[0].text : 'Moje tréningové plány';
   byId('plansList').replaceChildren();
   byId('plansStatus').textContent = 'Načítavam plány…';
   try {
-    const rows = await api('/rest/v1/mm2_training_plans?select=id,title,exercises,created_at&client_id=eq.' +
+    const rows = await api('/rest/v1/mm2_training_plans?select=id,title,exercises,exercise_items,created_at&client_id=eq.' +
       encodeURIComponent(clientId) + '&order=created_at.desc');
     if (version !== plansRevision || currentUser !== user) return;
     byId('plansStatus').textContent = rows.length ? '' : 'Zatiaľ bez plánov.';
@@ -741,12 +787,209 @@ async function loadPlans() {
       content.className = 'plan-content';
       content.textContent = plan.exercises;
       card.append(heading,date,content);
+      if (!coach) {
+        const start = document.createElement('button');
+        start.type = 'button';
+        start.className = 'primary';
+        start.textContent = 'Začať tréning';
+        start.onclick = () => beginSession(plan);
+        card.append(start);
+      }
       byId('plansList').append(card);
     }
   } catch (error) {
     if (version === plansRevision && currentUser === user) byId('plansStatus').textContent = error.message;
   }
 }
+
+function readSessionDraft(userId) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem('mm2_session_' + userId));
+    if (saved && saved.owner === userId && Array.isArray(saved.exercises) && saved.exercises.length) return saved;
+  } catch {}
+  return null;
+}
+
+function persistSessionDraft() {
+  try {
+    sessionStorage.setItem('mm2_session_' + sessionDraft.owner, JSON.stringify(sessionDraft));
+    byId('sessionStatus').textContent = '';
+  } catch {
+    byId('sessionStatus').textContent = 'Rozpísaný tréning sa nepodarilo uložiť do tohto zariadenia. Ulož ho pred zatvorením stránky.';
+  }
+}
+
+function beginSession(plan) {
+  const existing = readSessionDraft(currentUser.id);
+  if (existing && !confirm('Už máš rozpísaný tréning. Nahradiť ho novým?')) return;
+  let items = Array.isArray(plan.exercise_items) && plan.exercise_items.length ? plan.exercise_items : null;
+  if (!items) {
+    items = String(plan.exercises || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => {
+      const match = line.match(/^(.*?)\s+–\s+(\d+)\s+série\s+×\s+(.+)$/);
+      return match ? {name:match[1],sets:Number(match[2]),reps:match[3]} : {name:line,sets:3,reps:''};
+    });
+  }
+  if (!items.length || items.length > 40) {
+    byId('plansStatus').textContent = 'Plán musí obsahovať 1 až 40 cvikov na samostatných riadkoch.';
+    return;
+  }
+  sessionDraft = {
+    owner:currentUser.id, id:crypto.randomUUID(), title:plan.title,
+    started:Date.now(), day:lastWeek().at(-1),
+    exercises:items.map(item => ({
+      name:String(item.name || '').slice(0,200),
+      target:String(item.reps || '').slice(0,30),
+      sets:Array.from({length:Math.min(12,Math.max(1,Number(item.sets) || 3))},
+        () => ({weight:'',reps:'',completed:false}))
+    }))
+  };
+  byId('sessionMinutes').value = '';
+  persistSessionDraft();
+  renderSession();
+  byId('sessionDialog').showModal();
+}
+
+function renderSession() {
+  byId('sessionTitle').textContent = sessionDraft.title;
+  const container = byId('sessionExercises');
+  container.replaceChildren();
+  sessionDraft.exercises.forEach((exercise, exerciseIndex) => {
+    const card = document.createElement('section');
+    card.className = 'session-exercise';
+    const title = document.createElement('h3');
+    title.textContent = exercise.name;
+    card.append(title);
+    if (exercise.target) {
+      const goal = document.createElement('small');
+      goal.textContent = 'Plánované opakovania: ' + exercise.target;
+      card.append(goal);
+    }
+    exercise.sets.forEach((set,setIndex) => {
+      const row = document.createElement('div');
+      row.className = 'set-row';
+      const number = document.createElement('span');
+      number.className = 'set-number';
+      number.textContent = String(setIndex + 1) + '.';
+      row.append(number);
+      for (const [field,caption,max] of [['weight','Váha (kg)',2000],['reps','Opakovania',10000]]) {
+        const label = document.createElement('label');
+        label.textContent = caption;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = field === 'weight' ? '0' : '1';
+        input.max = String(max);
+        input.step = field === 'weight' ? 'any' : '1';
+        input.value = set[field];
+        input.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ', ' + caption);
+        input.oninput = () => { set[field] = input.value; persistSessionDraft(); };
+        label.append(input);
+        row.append(label);
+      }
+      const done = document.createElement('input');
+      done.type = 'checkbox';
+      done.checked = set.completed;
+      done.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' odcvičená');
+      done.onchange = () => { set.completed = done.checked; persistSessionDraft(); };
+      row.append(done);
+      card.append(row);
+    });
+    const actions = document.createElement('div');
+    actions.className = 'split-actions';
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.textContent = '+ Séria';
+    add.disabled = exercise.sets.length >= 12;
+    add.onclick = () => {
+      exercise.sets.push({weight:'',reps:'',completed:false});
+      persistSessionDraft();
+      renderSession();
+    };
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Odobrať poslednú sériu';
+    remove.disabled = exercise.sets.length <= 1;
+    remove.onclick = () => {
+      if (exercise.sets.at(-1).completed && !confirm('Odobrať zaznamenanú sériu?')) return;
+      exercise.sets.pop();
+      persistSessionDraft();
+      renderSession();
+    };
+    actions.append(add,remove);
+    card.append(actions);
+    container.append(card);
+  });
+  if (!byId('sessionMinutes').value) {
+    byId('sessionMinutes').value = Math.max(1,Math.min(1440,Math.round((Date.now()-sessionDraft.started)/60000)));
+  }
+}
+
+byId('resumeSession').onclick = () => {
+  sessionDraft = readSessionDraft(currentUser.id);
+  if (!sessionDraft) return;
+  renderSession();
+  byId('sessionDialog').showModal();
+};
+byId('sessionCancel').onclick = () => {
+  byId('sessionDialog').close();
+  byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
+};
+byId('sessionDialog').addEventListener('close', () => {
+  if (currentUser) byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
+});
+byId('sessionDialog').addEventListener('cancel', event => {
+  if (sessionSaving) event.preventDefault();
+});
+byId('sessionForm').onsubmit = async event => {
+  event.preventDefault();
+  if (sessionSaving || !currentUser || sessionDraft?.owner !== currentUser.id) return;
+  const result = [];
+  for (const exercise of sessionDraft.exercises) {
+    const sets = [];
+    for (const set of exercise.sets.filter(item => item.completed)) {
+      const weight = set.weight === '' ? 0 : Number(set.weight);
+      const reps = Number(set.reps);
+      if (!Number.isFinite(weight) || weight < 0 || weight > 2000 ||
+          !Number.isInteger(reps) || reps < 1 || reps > 10000) {
+        byId('sessionStatus').textContent = 'Pri odcvičených sériách skontroluj váhu a počet opakovaní.';
+        return;
+      }
+      sets.push({weight,reps});
+    }
+    if (sets.length) result.push({name:exercise.name,sets});
+  }
+  if (!result.length) {
+    byId('sessionStatus').textContent = 'Označ aspoň jednu odcvičenú sériu.';
+    return;
+  }
+  const user = currentUser;
+  const draft = sessionDraft;
+  const body = {id:draft.id,title:draft.title,day:draft.day,minutes:Number(byId('sessionMinutes').value),exercise_results:result};
+  sessionSaving = true;
+  const controls = Array.from(byId('sessionForm').querySelectorAll('input,button'));
+  const disabledBefore = controls.map(control => control.disabled);
+  controls.forEach(control => { control.disabled = true; });
+  byId('sessionStatus').textContent = 'Ukladám tréning…';
+  try {
+    try {
+      await api('/rest/v1/mm2_workouts',body);
+    } catch (error) {
+      const rows = await api('/rest/v1/mm2_workouts?select=id&id=eq.' + encodeURIComponent(body.id));
+      if (!rows.length) throw error;
+    }
+    if (currentUser !== user) return;
+    sessionStorage.removeItem('mm2_session_' + user.id);
+    sessionDraft = null;
+    byId('sessionDialog').close();
+    byId('sessionMinutes').value = '';
+    byId('resumeSession').hidden = true;
+    await loadJournal();
+  } catch {
+    if (currentUser === user) byId('sessionStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Tréning zostáva rozpísaný, skús to znova.';
+  } finally {
+    sessionSaving = false;
+    controls.forEach((control,index) => { control.disabled = disabledBefore[index]; });
+  }
+};
 
 byId('planForm').oninput = () => { planRequestId = null; };
 byId('planForm').onsubmit = async event => {
