@@ -98,6 +98,7 @@ dialog::backdrop{background:#040706bd}
 .session-hint{margin:12px 0}
 .session-exercise{padding:16px 0;border-top:1px solid var(--edge)}
 .session-exercise h3{margin:0 0 8px;overflow-wrap:anywhere}
+.exercise-previous{white-space:pre-wrap;overflow-wrap:anywhere;color:#c5eadd;background:#143027;border:1px solid #335347;border-radius:10px;padding:10px;margin:10px 0;font-size:13px}
 .set-row{display:grid;grid-template-columns:32px 1fr 1fr auto;align-items:end;gap:8px;margin:10px 0}
 .set-row label{margin:0;font-size:12px;min-width:0}
 .set-row input[type=number]{padding:10px 8px;margin-top:3px}
@@ -321,6 +322,7 @@ let splitRequestId = null;
 let sessionDraft = null;
 let sessionSaving = false;
 let restInterval = null;
+let loadedWorkouts = null;
 
 const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
@@ -427,6 +429,7 @@ function lastWeek() {
 }
 
 function clearJournal() {
+  loadedWorkouts = null;
   revision++;
   byId('journal').hidden = true;
   for (const id of ['heading','count','duration','graph','history','notice']) {
@@ -553,6 +556,7 @@ async function loadJournal() {
     const workouts = await api('/rest/v1/mm2_workouts?select=id,day,title,minutes,exercise_results&owner_id=eq.' +
       encodeURIComponent(userId) + '&order=day.desc,created_at.desc');
     if (version !== revision) return;
+    loadedWorkouts = workouts;
     dayToday = days.at(-1);
     byId('heading').textContent = coach ? 'Denník · ' + byId('clients').selectedOptions[0].text : 'Môj denník';
     const recent = workouts.filter(row => days.includes(row.day));
@@ -582,6 +586,18 @@ async function loadJournal() {
       const duration = document.createElement('span');
       duration.textContent = row.minutes + ' min';
       item.append(text,duration);
+      if (Array.isArray(row.exercise_results) && row.exercise_results.length) {
+        const volume = row.exercise_results.reduce((total, exercise) =>
+          total + (Array.isArray(exercise.sets) ? exercise.sets : []).reduce((sum, set) => {
+            const weight = Number(set.weight);
+            const reps = Number(set.reps);
+            return Number.isFinite(weight) && weight >= 0 && Number.isFinite(reps) && reps > 0
+              ? sum + weight * reps : sum;
+          }, 0), 0);
+        const volumeLabel = document.createElement('small');
+        volumeLabel.textContent = 'Objem ' + Number(volume.toFixed(2)).toLocaleString('sk-SK') + ' kg';
+        text.append(volumeLabel);
+      }
       if (!coach) {
         const remove = document.createElement('button');
         remove.className = 'secondary';
@@ -852,6 +868,7 @@ function beginSession(plan) {
     owner:currentUser.id, id:crypto.randomUUID(), title:plan.title,
     started:Date.now(), day:lastWeek().at(-1),
     exercises:items.map(item => ({
+      exerciseId: typeof item.id === 'string' ? item.id : null,
       name:String(item.name || '').slice(0,200),
       target:String(item.reps || '').slice(0,30),
       note:'',
@@ -864,6 +881,34 @@ function beginSession(plan) {
   renderSession();
   byId('sessionDialog').showModal();
   resumeRestTimer();
+}
+
+function findExerciseHistory(workouts, exercise) {
+  if (!Array.isArray(workouts)) return null;
+  const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
+  let latest = null;
+  let best = null;
+  for (const workout of workouts) {
+    if (!Array.isArray(workout.exercise_results)) continue;
+    for (const recorded of workout.exercise_results) {
+      if (!recorded || !Array.isArray(recorded.sets)) continue;
+      const match = exercise.exerciseId && recorded.exerciseId
+        ? exercise.exerciseId === recorded.exerciseId
+        : normalize(exercise.name) === normalize(recorded.name);
+      if (!match) continue;
+      const valid = recorded.sets.filter(set =>
+        set && Number.isFinite(Number(set.weight)) && Number(set.weight) >= 0 &&
+        Number.isInteger(Number(set.reps)) && Number(set.reps) > 0
+      );
+      if (!valid.length) continue;
+      if (!latest) latest = {day:workout.day,sets:valid,note:recorded.note};
+      for (const set of valid) {
+        if (!best || Number(set.weight) > Number(best.weight) ||
+            (Number(set.weight) === Number(best.weight) && Number(set.reps) > Number(best.reps))) best = set;
+      }
+    }
+  }
+  return latest ? {latest,best} : null;
 }
 
 function updateRestTimer() {
@@ -911,6 +956,19 @@ function renderSession() {
     const title = document.createElement('h3');
     title.textContent = exercise.name;
     card.append(title);
+    const history = findExerciseHistory(loadedWorkouts,exercise);
+    if (history) {
+      const previous = document.createElement('div');
+      previous.className = 'exercise-previous';
+      const date = history.latest.day ? new Date(history.latest.day + 'T12:00').toLocaleDateString('sk-SK') : '';
+      const lines = history.latest.sets.map(set => set.weight + ' kg × ' + set.reps +
+        (set.rir === null || set.rir === undefined ? '' : ' · RIR ' + set.rir));
+      previous.textContent = 'Naposledy' + (date ? ' · ' + date : '') + '\n' +
+        lines.join('  |  ') + '\nNajvyššia zaznamenaná váha: ' +
+        history.best.weight + ' kg × ' + history.best.reps +
+        (history.latest.note ? '\nPoznámka z minula: ' + history.latest.note : '');
+      card.append(previous);
+    }
     if (exercise.target) {
       const goal = document.createElement('small');
       goal.textContent = 'Plánované opakovania: ' + exercise.target;
@@ -1033,7 +1091,7 @@ byId('sessionForm').onsubmit = async event => {
       }
       sets.push({weight,reps,rir});
     }
-    if (sets.length) result.push({name:exercise.name,sets,note:String(exercise.note || '').slice(0,500)});
+    if (sets.length) result.push({name:exercise.name,exerciseId:exercise.exerciseId || null,sets,note:String(exercise.note || '').slice(0,500)});
   }
   if (!result.length) {
     byId('sessionStatus').textContent = 'Označ aspoň jednu odcvičenú sériu.';
