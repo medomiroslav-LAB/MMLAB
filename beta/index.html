@@ -280,10 +280,12 @@ async function loginAddress(email) {
   return 'b-' + key + '@mm2.invalid';
 }
 
-async function api(path, body) {
+async function api(path, body, method) {
   const headers = {apikey: publishableKey};
   if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
   const options = {headers, cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'};
+  if (method) options.method = method;
+  if (method === 'DELETE') headers.Prefer = 'return=representation';
   if (body) {
     options.method = 'POST';
     headers['Content-Type'] = 'application/json';
@@ -420,7 +422,7 @@ async function loadJournal() {
   byId('contact').textContent = coach ? contacts.get(userId) || '' : '';
   try {
     const days = lastWeek();
-    const workouts = await api('/rest/v1/mm2_workouts?select=day,title,minutes&owner_id=eq.' +
+    const workouts = await api('/rest/v1/mm2_workouts?select=id,day,title,minutes&owner_id=eq.' +
       encodeURIComponent(userId) + '&order=day.desc,created_at.desc');
     if (version !== revision) return;
     dayToday = days.at(-1);
@@ -452,6 +454,25 @@ async function loadJournal() {
       const duration = document.createElement('span');
       duration.textContent = row.minutes + ' min';
       item.append(text,duration);
+      if (!coach) {
+        const remove = document.createElement('button');
+        remove.className = 'secondary';
+        remove.textContent = 'Odstrániť';
+        remove.setAttribute('aria-label', 'Odstrániť tréning ' + row.title);
+        remove.onclick = async () => {
+          if (!confirm('Odstrániť tréning „' + row.title + '“?')) return;
+          remove.disabled = true;
+          try {
+            const deleted = await api('/rest/v1/mm2_workouts?id=eq.' + encodeURIComponent(row.id), null, 'DELETE');
+            if (!deleted?.length) throw new Error('Záznam sa nepodarilo odstrániť. Obnov údaje.');
+            await loadJournal();
+          } catch (error) {
+            byId('notice').textContent = error.message;
+            remove.disabled = false;
+          }
+        };
+        item.append(remove);
+      }
       byId('history').append(item);
     }
     if (!workouts.length) byId('history').textContent = 'Zatiaľ bez tréningov.';
