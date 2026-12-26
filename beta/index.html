@@ -40,8 +40,11 @@ h2{font-size:22px;letter-spacing:-.6px}
 p,small,time{color:var(--muted)}
 p{margin:12px 0 32px;line-height:1.55}
 label{display:block;font-weight:600;font-size:14px;margin:18px 0 7px}
-button,input,select{font:inherit;color:inherit;padding:13px 15px;border-radius:11px;border:1px solid var(--edge)}
-input,select{width:100%;display:block;background:#101514}
+button,input,select,textarea{font:inherit;color:inherit;padding:13px 15px;border-radius:11px;border:1px solid var(--edge)}
+input,select,textarea{width:100%;display:block;background:#101514}
+textarea{resize:vertical}
+.plan-content{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e6e1;margin:8px 0}
+.plan-card{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
 button{cursor:pointer;background:transparent;font-weight:650;font-size:15px}
 button:hover{filter:brightness(1.13);border-color:var(--accent)}
 button:disabled{opacity:.6;cursor:wait}
@@ -194,6 +197,18 @@ dialog::backdrop{background:#040706bd}
       <select id="clients"></select>
       <div id="contact"></div>
     </div>
+    <section id="plans" class="catalog" hidden>
+      <div class="heading"><h2 id="plansHeading">Tréningové plány</h2></div>
+      <form id="planForm" hidden>
+        <label for="planTitle">Názov plánu</label>
+        <input id="planTitle" name="title" maxlength="80" required placeholder="Napríklad Tréning A">
+        <label for="planExercises">Cviky, série a opakovania</label>
+        <textarea id="planExercises" name="exercises" maxlength="4000" required rows="5" placeholder="Napríklad&#10;Drep – 3 série × 8 opakovaní&#10;Príťahy – 3 série × 10 opakovaní"></textarea>
+        <button class="primary password-submit">Uložiť plán klientovi</button>
+      </form>
+      <div id="plansStatus" role="status"></div>
+      <div id="plansList"></div>
+    </section>
     <details id="exerciseCatalog" class="catalog">
       <summary>Databáza cvikov</summary>
       <label for="exerciseSearch">Hľadať cvik</label>
@@ -240,6 +255,8 @@ const workoutForm = byId('workout');
 let currentUser;
 let revision = 0;
 let dayToday;
+let plansRevision = 0;
+let planRequestId = null;
 
 const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
@@ -354,6 +371,12 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  plansRevision++;
+  planRequestId = null;
+  byId('plans').hidden = true;
+  byId('planForm').reset();
+  byId('plansList').replaceChildren();
+  byId('plansStatus').textContent = '';
   passwordRevision++;
   loginEmail = null;
   byId('changePassword').reset();
@@ -412,6 +435,10 @@ function showLogin(message = '') {
 }
 
 function showAccount(user) {
+  plansRevision++;
+  byId('plans').hidden = true;
+  byId('planForm').reset();
+  byId('plansList').replaceChildren();
   clearJournal();
   currentUser = user;
   const coach = user.role === 'coach';
@@ -434,6 +461,7 @@ function showAccount(user) {
     }
   }
   loadJournal();
+  loadPlans();
 }
 
 async function loadJournal() {
@@ -504,7 +532,75 @@ async function loadJournal() {
   }
 }
 
-byId('clients').onchange = loadJournal;
+byId('clients').onchange = () => {
+  byId('planForm').reset();
+  planRequestId = null;
+  loadJournal();
+  loadPlans();
+};
+
+async function loadPlans() {
+  const version = ++plansRevision;
+  const user = currentUser;
+  const coach = user.role === 'coach';
+  const clientId = coach ? byId('clients').value : user.id;
+  byId('plans').hidden = false;
+  byId('planForm').hidden = !coach;
+  byId('plansHeading').textContent = coach ? 'Plány · ' + byId('clients').selectedOptions[0].text : 'Moje tréningové plány';
+  byId('plansList').replaceChildren();
+  byId('plansStatus').textContent = 'Načítavam plány…';
+  try {
+    const rows = await api('/rest/v1/mm2_training_plans?select=id,title,exercises,created_at&client_id=eq.' +
+      encodeURIComponent(clientId) + '&order=created_at.desc');
+    if (version !== plansRevision || currentUser !== user) return;
+    byId('plansStatus').textContent = rows.length ? '' : 'Zatiaľ bez plánov.';
+    for (const plan of rows) {
+      const card = document.createElement('article');
+      card.className = 'plan-card';
+      const heading = document.createElement('strong');
+      heading.textContent = plan.title;
+      const date = document.createElement('small');
+      date.textContent = new Date(plan.created_at).toLocaleDateString('sk-SK');
+      date.style.display = 'block';
+      const content = document.createElement('p');
+      content.className = 'plan-content';
+      content.textContent = plan.exercises;
+      card.append(heading,date,content);
+      byId('plansList').append(card);
+    }
+  } catch (error) {
+    if (version === plansRevision && currentUser === user) byId('plansStatus').textContent = error.message;
+  }
+}
+
+byId('planForm').oninput = () => { planRequestId = null; };
+byId('planForm').onsubmit = async event => {
+  event.preventDefault();
+  const user = currentUser;
+  const client = byId('clients').value;
+  const version = plansRevision;
+  const button = byId('planForm').querySelector('button');
+  const title = byId('planTitle').value.trim();
+  const exercises = byId('planExercises').value.trim();
+  if (!title || !exercises) {
+    byId('plansStatus').textContent = 'Vyplň názov plánu aj cviky.';
+    return;
+  }
+  button.disabled = true;
+  byId('plansStatus').textContent = 'Ukladám plán…';
+  if (!planRequestId) planRequestId = crypto.randomUUID();
+  try {
+    await api('/rest/v1/mm2_training_plans', {id:planRequestId,client_id:client,title,exercises});
+    if (currentUser !== user || version !== plansRevision) return;
+    byId('planForm').reset();
+    planRequestId = null;
+    await loadPlans();
+  } catch (error) {
+    if (currentUser === user && version === plansRevision) {
+      byId('plansStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj, či sa plán uložil.';
+    }
+  } finally { button.disabled = false; }
+};
 byId('backLogin').onclick = () => {
   invitation = null;
   group = null;
