@@ -54,6 +54,12 @@ button:disabled{opacity:.6;cursor:wait}
 [role=alert]:not(:empty){margin-top:14px;color:#ffad98;font-size:14px}
 .eyebrow{text-transform:uppercase;margin-bottom:8px}
 #clients{max-width:400px}
+.catalog{margin-top:24px;padding:18px 20px;background:#1a2221;border:1px solid #354541;border-radius:16px}
+.catalog select{max-width:400px}
+.catalog p{margin:14px 0;color:var(--muted);font-size:13px}
+.exercise-list{max-height:380px;overflow:auto}
+.exercise-item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--edge)}
+.exercise-item small{flex-shrink:0}
 #invitations{padding:18px 20px;background:#1a2221;border:1px solid #354541;border-radius:16px}
 summary{cursor:pointer;color:var(--accent);font-weight:700}
 .inviteRow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -173,6 +179,15 @@ dialog::backdrop{background:#040706bd}
       <select id="clients"></select>
       <div id="contact"></div>
     </div>
+    <details id="exerciseCatalog" class="catalog">
+      <summary>Databáza cvikov</summary>
+      <label for="exerciseSearch">Hľadať cvik</label>
+      <input id="exerciseSearch" type="search" placeholder="Názov cviku">
+      <label for="exerciseCategory">Svalová partia</label>
+      <select id="exerciseCategory"></select>
+      <p id="exerciseCount" role="status"></p>
+      <div id="exerciseList" class="exercise-list"></div>
+    </details>
     <div id="journal" hidden>
       <div class="heading">
         <h2 id="heading"></h2>
@@ -202,7 +217,8 @@ dialog::backdrop{background:#040706bd}
     </div>
   </form>
 </dialog>
-<script>'use strict';
+<script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}];
+'use strict';
 const byId = id => document.getElementById(id);
 const loginForm = byId('auth');
 const workoutForm = byId('workout');
@@ -224,6 +240,35 @@ let group = invitation ? null : params.get('registracia');
 if (group && !/^[a-f0-9-]{36}$/.test(group)) group = null;
 if (!group && location.hash && location.protocol === 'https:') history.replaceState(null,'',location.pathname);
 let contacts = new Map();
+const exerciseCategories = window.MM_EXERCISE_CATEGORIES;
+const exercisesCatalog = window.MM_EXERCISES;
+const categorySelect = byId('exerciseCategory');
+for (const category of exerciseCategories) categorySelect.add(new Option(category.name, category.id));
+
+function renderExerciseCatalog() {
+  const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('sk');
+  const query = normalize(byId('exerciseSearch').value.trim());
+  const category = categorySelect.value;
+  const matches = exercisesCatalog.filter(exercise =>
+    (category === 'all' || exercise.category === category) && normalize(exercise.name).includes(query)
+  );
+  const list = byId('exerciseList');
+  list.replaceChildren();
+  for (const exercise of matches) {
+    const row = document.createElement('div');
+    row.className = 'exercise-item';
+    const name = document.createElement('span');
+    name.textContent = exercise.name;
+    const label = document.createElement('small');
+    label.textContent = exerciseCategories.find(item => item.id === exercise.category)?.name || '';
+    row.append(name, label);
+    list.append(row);
+  }
+  byId('exerciseCount').textContent = matches.length ? 'Počet cvikov: ' + matches.length : 'Žiadne cviky nezodpovedajú vyhľadávaniu.';
+}
+byId('exerciseSearch').addEventListener('input', renderExerciseCatalog);
+categorySelect.addEventListener('change', renderExerciseCatalog);
+renderExerciseCatalog();
 let inviteRevision = 0;
 let deliveryId;
 
