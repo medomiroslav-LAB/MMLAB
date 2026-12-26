@@ -49,6 +49,8 @@ button:disabled{opacity:.6;cursor:wait}
 .password{position:relative}
 .password button{position:absolute;right:0;top:0;bottom:0;color:var(--accent);border:0;font-size:13px}
 .password input{padding-right:100px}
+.password-submit{margin-top:16px}
+#passwordStatus:not(:empty){margin-top:12px;color:var(--accent);overflow-wrap:anywhere}
 .primary{color:#0c2420;background:var(--accent);border:0}
 #auth .primary{display:flex;width:100%;justify-content:space-between;margin-top:28px;font-size:16px}
 [role=alert]:not(:empty){margin-top:14px;color:#ffad98;font-size:14px}
@@ -141,6 +143,19 @@ dialog::backdrop{background:#040706bd}
   <section id="account" hidden>
     <div class="eyebrow" id="role"></div>
     <div class="heading"><h1 id="greeting"></h1><button class="secondary" id="reload">Obnoviť údaje</button></div>
+    <details class="catalog" id="accountSettings">
+      <summary>Zmeniť heslo</summary>
+      <form id="changePassword">
+        <label for="currentPassword">Súčasné heslo</label>
+        <input id="currentPassword" type="password" autocomplete="current-password" required maxlength="200">
+        <label for="newPassword">Nové heslo · aspoň 12 znakov</label>
+        <input id="newPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="72">
+        <label for="confirmPassword">Zopakuj nové heslo</label>
+        <input id="confirmPassword" type="password" autocomplete="new-password" required minlength="12" maxlength="72">
+        <div id="passwordStatus" role="status"></div>
+        <button class="primary password-submit">Uložiť nové heslo</button>
+      </form>
+    </details>
     <div id="coach" hidden>
       <section id="registrations">
         <h2>Registrácia klientov</h2>
@@ -230,6 +245,8 @@ const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
 let accessToken;
 let expiryTimer;
+let loginEmail;
+let passwordRevision = 0;
 const inviteApi = '/functions/v1/mm2-invitations';
 const betaUrl = 'https://medomiroslav-lab.github.io/MMLAB/beta/';
 const params = new URLSearchParams(location.hash.slice(1));
@@ -337,6 +354,11 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  passwordRevision++;
+  loginEmail = null;
+  byId('changePassword').reset();
+  byId('accountSettings').open = false;
+  byId('passwordStatus').textContent = '';
   contacts.clear();
   byId('contact').replaceChildren();
   byId('requests').replaceChildren();
@@ -518,6 +540,7 @@ loginForm.onsubmit = async event => {
     const session = await api('/auth/v1/token?grant_type=password',{email:await loginAddress(email),password:data.password});
     accessToken = session.access_token;
     const user = await loadProfile(session.user.id);
+    loginEmail = await loginAddress(email);
     expiryTimer = setTimeout(() => showLogin('Platnosť prihlásenia vypršala. Prihlás sa znova.'), session.expires_in * 1000);
     showAccount(user);
   } catch (error) {
@@ -536,6 +559,43 @@ byId('logout').onclick = async () => {
     await closing;
   } catch (error) {
     if (!currentUser) byId('error').textContent = 'Miestne odhlásenie prebehlo. Server ho nepotvrdil.';
+  }
+};
+byId('changePassword').onsubmit = async event => {
+  event.preventDefault();
+  const form = byId('changePassword');
+  const status = byId('passwordStatus');
+  const button = form.querySelector('button');
+  const oldPassword = byId('currentPassword').value;
+  const next = byId('newPassword').value;
+  if (next !== byId('confirmPassword').value) {
+    status.textContent = 'Nové heslá sa nezhodujú.';
+    return;
+  }
+  if (next === oldPassword || next.length < 12 || new TextEncoder().encode(next).length > 72) {
+    status.textContent = 'Zadaj nové heslo s aspoň 12 znakmi a najviac 72 bajtmi.';
+    return;
+  }
+  const account = currentUser;
+  const version = passwordRevision;
+  button.disabled = true;
+  status.textContent = 'Overujem súčasné heslo…';
+  try {
+    const confirmed = await api('/auth/v1/token?grant_type=password',{email:loginEmail,password:oldPassword});
+    if (version !== passwordRevision || currentUser !== account) return;
+    const headers = {apikey:publishableKey, Authorization:'Bearer ' + confirmed.access_token, 'Content-Type':'application/json'};
+    const response = await fetch(project + '/auth/v1/user', {
+      method:'PUT', headers, body:JSON.stringify({password:next}),
+      cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'
+    });
+    if (version !== passwordRevision || currentUser !== account) return;
+    if (!response.ok) throw new Error('Zmenu hesla sa nepodarilo potvrdiť. Skús to znova.');
+    form.reset();
+    status.textContent = 'Heslo bolo zmenené. Pri ďalšom prihlásení použi nové heslo.';
+  } catch (error) {
+    if (version === passwordRevision && currentUser === account) status.textContent = error.message || 'Zmena hesla zlyhala.';
+  } finally {
+    button.disabled = false;
   }
 };
 byId('add').onclick = () => {
