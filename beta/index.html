@@ -98,6 +98,10 @@ dialog::backdrop{background:#040706bd}
 .session-hint{margin:12px 0}
 .session-exercise{padding:16px 0;border-top:1px solid var(--edge)}
 .session-exercise h3{margin:0 0 8px;overflow-wrap:anywhere}
+.exercise-controls{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.exercise-controls button,.exercise-replace button{padding:9px}
+.exercise-replace{margin:10px 0}
+.exercise-replace select{margin:8px 0}
 .exercise-previous{white-space:pre-wrap;overflow-wrap:anywhere;color:#c5eadd;background:#143027;border:1px solid #335347;border-radius:10px;padding:10px;margin:10px 0;font-size:13px}
 .set-row{display:grid;grid-template-columns:32px 1fr 1fr auto;align-items:end;gap:8px;margin:10px 0}
 .set-row label{margin:0;font-size:12px;min-width:0}
@@ -297,6 +301,11 @@ dialog::backdrop{background:#040706bd}
       <button type="button" id="restStop">Zastaviť</button>
     </div>
     <div id="sessionExercises"></div>
+    <div class="session-exercise">
+      <label for="sessionAddExercise">Pridať cvik do tréningu</label>
+      <select id="sessionAddExercise"></select>
+      <button type="button" class="password-submit" id="sessionAddButton">Pridať cvik</button>
+    </div>
     <label for="sessionMinutes">Trvanie v minútach</label>
     <input id="sessionMinutes" type="number" min="1" max="1440" required>
     <div id="sessionStatus" role="status"></div>
@@ -652,6 +661,7 @@ byId('clients').onchange = () => {
 
 for (const exercise of exercisesCatalog) {
   byId('splitExercise').add(new Option(exercise.name, exercise.id));
+  byId('sessionAddExercise').add(new Option(exercise.name, exercise.id));
 }
 
 function renderSplitDraft() {
@@ -956,6 +966,67 @@ function renderSession() {
     const title = document.createElement('h3');
     title.textContent = exercise.name;
     card.append(title);
+    const controls = document.createElement('div');
+    controls.className = 'exercise-controls';
+    const makeControl = (label, action, disabled = false) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-label', label + ' ' + exercise.name);
+      button.disabled = disabled;
+      button.onclick = action;
+      controls.append(button);
+    };
+    const move = direction => {
+      const target = exerciseIndex + direction;
+      if (target < 0 || target >= sessionDraft.exercises.length) return;
+      [sessionDraft.exercises[exerciseIndex],sessionDraft.exercises[target]] =
+        [sessionDraft.exercises[target],sessionDraft.exercises[exerciseIndex]];
+      persistSessionDraft();
+      renderSession();
+    };
+    makeControl('Posunúť vyššie', () => move(-1), exerciseIndex === 0);
+    makeControl('Posunúť nižšie', () => move(1), exerciseIndex === sessionDraft.exercises.length - 1);
+    makeControl('Odobrať cvik', () => {
+      if (sessionDraft.exercises.length <= 1) {
+        byId('sessionStatus').textContent = 'Tréning musí obsahovať aspoň jeden cvik.';
+        return;
+      }
+      if (!confirm('Odobrať cvik „' + exercise.name + '“ aj s jeho zapísanými sériami?')) return;
+      sessionDraft.exercises.splice(exerciseIndex,1);
+      persistSessionDraft();
+      renderSession();
+    });
+    card.append(controls);
+    const replaceBox = document.createElement('details');
+    replaceBox.className = 'exercise-replace';
+    const replaceTitle = document.createElement('summary');
+    replaceTitle.textContent = 'Nahradiť cvik';
+    const replacement = document.createElement('select');
+    replacement.setAttribute('aria-label', 'Náhradný cvik pre ' + exercise.name);
+    for (const candidate of exercisesCatalog) replacement.add(new Option(candidate.name,candidate.id));
+    if (exercise.exerciseId && exercisesCatalog.some(item => item.id === exercise.exerciseId)) {
+      replacement.value = exercise.exerciseId;
+    }
+    const replaceButton = document.createElement('button');
+    replaceButton.type = 'button';
+    replaceButton.textContent = 'Použiť vybraný cvik';
+    replaceButton.onclick = () => {
+      const selected = exercisesCatalog.find(item => item.id === replacement.value);
+      if (!selected || (selected.id === exercise.exerciseId && selected.name === exercise.name)) return;
+      const recorded = exercise.note || exercise.sets.some(set =>
+        set.completed || set.weight !== '' || set.reps !== '' || (set.rir !== '' && set.rir != null));
+      if (recorded && !confirm('Nahradiť „' + exercise.name + '“? Jeho zapísané série a poznámka sa vymažú.')) return;
+      exercise.exerciseId = selected.id;
+      exercise.name = selected.name;
+      exercise.note = '';
+      exercise.target = '';
+      exercise.sets = exercise.sets.map(() => ({weight:'',reps:'',rir:'',completed:false}));
+      persistSessionDraft();
+      renderSession();
+    };
+    replaceBox.append(replaceTitle,replacement,replaceButton);
+    card.append(replaceBox);
     const history = findExerciseHistory(loadedWorkouts,exercise);
     if (history) {
       const previous = document.createElement('div');
@@ -1048,6 +1119,21 @@ function renderSession() {
     Math.max(1,Math.min(1440,Math.round((Date.now()-sessionDraft.started)/60000)));
 }
 
+byId('sessionAddButton').onclick = () => {
+  if (!sessionDraft || sessionDraft.exercises.length >= 40) {
+    byId('sessionStatus').textContent = 'Tréning môže obsahovať najviac 40 cvikov.';
+    return;
+  }
+  const selected = exercisesCatalog.find(item => item.id === byId('sessionAddExercise').value);
+  if (!selected) return;
+  sessionDraft.exercises.push({
+    exerciseId:selected.id,name:selected.name,target:'',note:'',
+    sets:[{weight:'',reps:'',rir:'',completed:false}]
+  });
+  persistSessionDraft();
+  renderSession();
+};
+
 byId('sessionMinutes').oninput = () => {
   if (sessionDraft) {
     sessionDraft.manualMinutes = byId('sessionMinutes').value;
@@ -1104,7 +1190,7 @@ byId('sessionForm').onsubmit = async event => {
     : Number(byId('sessionMinutes').value);
   const body = {id:draft.id,title:draft.title,day:draft.day,minutes:duration,exercise_results:result};
   sessionSaving = true;
-  const controls = Array.from(byId('sessionForm').querySelectorAll('input,button'));
+  const controls = Array.from(byId('sessionForm').querySelectorAll('input,button,select,textarea'));
   const disabledBefore = controls.map(control => control.disabled);
   controls.forEach(control => { control.disabled = true; });
   byId('sessionStatus').textContent = 'Ukladám tréning…';
