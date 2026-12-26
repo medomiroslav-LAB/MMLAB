@@ -102,6 +102,11 @@ dialog::backdrop{background:#040706bd}
 .set-row label{margin:0;font-size:12px;min-width:0}
 .set-row input[type=number]{padding:10px 8px;margin-top:3px}
 .set-row input[type=checkbox]{width:22px;height:22px;margin:0 4px 11px}
+.set-row .set-rir{grid-column:2 / 4}
+.set-row .set-check{grid-column:4;grid-row:1}
+.rest-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#102a23;border:1px solid #335347;border-radius:12px;margin-bottom:12px}
+.rest-bar button{padding:9px}
+.exercise-note{margin-top:12px}
 .set-number{padding-bottom:10px;color:var(--muted)}
 #sessionStatus:not(:empty){margin-top:12px;color:#ffcf94}
 @media(max-width:700px){
@@ -285,6 +290,11 @@ dialog::backdrop{background:#040706bd}
   <form id="sessionForm">
     <h2 id="sessionTitle"></h2>
     <p class="session-hint">Zapíš váhu v kilogramoch a počet opakovaní. Zaškrtni odcvičené série.</p>
+    <div class="rest-bar">
+      <span>Prestávka <strong id="restDisplay">—</strong></span>
+      <button type="button" id="restStart">90 sekúnd</button>
+      <button type="button" id="restStop">Zastaviť</button>
+    </div>
     <div id="sessionExercises"></div>
     <label for="sessionMinutes">Trvanie v minútach</label>
     <input id="sessionMinutes" type="number" min="1" max="1440" required>
@@ -310,6 +320,7 @@ let splitDraft = [];
 let splitRequestId = null;
 let sessionDraft = null;
 let sessionSaving = false;
+let restInterval = null;
 
 const project = 'https://gfmiyksnjimznbussdia.supabase.co';
 const publishableKey = 'sb_publishable_DHEEIAZrl7ID_qG0OonT_A_lqZkPr8O';
@@ -424,6 +435,8 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  clearInterval(restInterval);
+  restInterval = null;
   sessionDraft = null;
   byId('sessionDialog').close();
   byId('sessionExercises').replaceChildren();
@@ -599,7 +612,9 @@ async function loadJournal() {
           line.className = 'plan-content';
           const sets = Array.isArray(exercise.sets) ? exercise.sets : [];
           line.textContent = String(exercise.name || 'Cvik') + '\n' +
-            sets.map((set,index) => (index + 1) + '. séria · ' + set.weight + ' kg × ' + set.reps).join('\n');
+            sets.map((set,index) => (index + 1) + '. séria · ' + set.weight + ' kg × ' + set.reps +
+              (set.rir === null || set.rir === undefined ? '' : ' · RIR ' + set.rir)).join('\n') +
+            (exercise.note ? '\nPoznámka: ' + exercise.note : '');
           detail.append(line);
         }
         byId('history').append(detail);
@@ -839,15 +854,52 @@ function beginSession(plan) {
     exercises:items.map(item => ({
       name:String(item.name || '').slice(0,200),
       target:String(item.reps || '').slice(0,30),
+      note:'',
       sets:Array.from({length:Math.min(12,Math.max(1,Number(item.sets) || 3))},
-        () => ({weight:'',reps:'',completed:false}))
+        () => ({weight:'',reps:'',rir:'',completed:false}))
     }))
   };
   byId('sessionMinutes').value = '';
   persistSessionDraft();
   renderSession();
   byId('sessionDialog').showModal();
+  resumeRestTimer();
 }
+
+function updateRestTimer() {
+  if (!sessionDraft?.restUntil) {
+    byId('restDisplay').textContent = '—';
+    clearInterval(restInterval);
+    restInterval = null;
+    return;
+  }
+  const remaining = Math.max(0,Math.ceil((sessionDraft.restUntil - Date.now()) / 1000));
+  byId('restDisplay').textContent = remaining ? Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2,'0') : 'Hotovo';
+  if (!remaining) {
+    sessionDraft.restUntil = null;
+    persistSessionDraft();
+    clearInterval(restInterval);
+    restInterval = null;
+  }
+}
+function resumeRestTimer() {
+  clearInterval(restInterval);
+  restInterval = null;
+  updateRestTimer();
+  if (sessionDraft?.restUntil) restInterval = setInterval(updateRestTimer, 500);
+}
+function startRestTimer() {
+  sessionDraft.restUntil = Date.now() + 90000;
+  persistSessionDraft();
+  resumeRestTimer();
+}
+byId('restStart').onclick = () => { if (sessionDraft) startRestTimer(); };
+byId('restStop').onclick = () => {
+  if (!sessionDraft) return;
+  sessionDraft.restUntil = null;
+  persistSessionDraft();
+  updateRestTimer();
+};
 
 function renderSession() {
   byId('sessionTitle').textContent = sessionDraft.title;
@@ -871,25 +923,31 @@ function renderSession() {
       number.className = 'set-number';
       number.textContent = String(setIndex + 1) + '.';
       row.append(number);
-      for (const [field,caption,max] of [['weight','Váha (kg)',2000],['reps','Opakovania',10000]]) {
+      for (const [field,caption,max] of [['weight','Váha (kg)',2000],['reps','Opakovania',10000],['rir','RIR (voliteľné)',10]]) {
         const label = document.createElement('label');
+        if (field === 'rir') label.className = 'set-rir';
         label.textContent = caption;
         const input = document.createElement('input');
         input.type = 'number';
-        input.min = field === 'weight' ? '0' : '1';
+        input.min = field === 'reps' ? '1' : '0';
         input.max = String(max);
         input.step = field === 'weight' ? 'any' : '1';
-        input.value = set[field];
+        input.value = set[field] ?? '';
         input.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ', ' + caption);
         input.oninput = () => { set[field] = input.value; persistSessionDraft(); };
         label.append(input);
         row.append(label);
       }
       const done = document.createElement('input');
+      done.className = 'set-check';
       done.type = 'checkbox';
       done.checked = set.completed;
       done.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' odcvičená');
-      done.onchange = () => { set.completed = done.checked; persistSessionDraft(); };
+      done.onchange = () => {
+        set.completed = done.checked;
+        persistSessionDraft();
+        if (done.checked) startRestTimer();
+      };
       row.append(done);
       card.append(row);
     });
@@ -900,7 +958,7 @@ function renderSession() {
     add.textContent = '+ Séria';
     add.disabled = exercise.sets.length >= 12;
     add.onclick = () => {
-      exercise.sets.push({weight:'',reps:'',completed:false});
+      exercise.sets.push({weight:'',reps:'',rir:'',completed:false});
       persistSessionDraft();
       renderSession();
     };
@@ -916,24 +974,42 @@ function renderSession() {
     };
     actions.append(add,remove);
     card.append(actions);
+    const noteLabel = document.createElement('label');
+    noteLabel.className = 'exercise-note';
+    noteLabel.textContent = 'Poznámka k cviku';
+    const note = document.createElement('textarea');
+    note.rows = 2;
+    note.maxLength = 500;
+    note.value = exercise.note || '';
+    note.oninput = () => { exercise.note = note.value; persistSessionDraft(); };
+    noteLabel.append(note);
+    card.append(noteLabel);
     container.append(card);
   });
-  if (!byId('sessionMinutes').value) {
-    byId('sessionMinutes').value = Math.max(1,Math.min(1440,Math.round((Date.now()-sessionDraft.started)/60000)));
-  }
+  byId('sessionMinutes').value = sessionDraft.manualMinutes ??
+    Math.max(1,Math.min(1440,Math.round((Date.now()-sessionDraft.started)/60000)));
 }
 
+byId('sessionMinutes').oninput = () => {
+  if (sessionDraft) {
+    sessionDraft.manualMinutes = byId('sessionMinutes').value;
+    persistSessionDraft();
+  }
+};
 byId('resumeSession').onclick = () => {
   sessionDraft = readSessionDraft(currentUser.id);
   if (!sessionDraft) return;
   renderSession();
   byId('sessionDialog').showModal();
+  resumeRestTimer();
 };
 byId('sessionCancel').onclick = () => {
   byId('sessionDialog').close();
   byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
 };
 byId('sessionDialog').addEventListener('close', () => {
+  clearInterval(restInterval);
+  restInterval = null;
   if (currentUser) byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
 });
 byId('sessionDialog').addEventListener('cancel', event => {
@@ -948,14 +1024,16 @@ byId('sessionForm').onsubmit = async event => {
     for (const set of exercise.sets.filter(item => item.completed)) {
       const weight = set.weight === '' ? 0 : Number(set.weight);
       const reps = Number(set.reps);
+      const rir = set.rir === '' || set.rir === undefined ? null : Number(set.rir);
       if (!Number.isFinite(weight) || weight < 0 || weight > 2000 ||
-          !Number.isInteger(reps) || reps < 1 || reps > 10000) {
+          !Number.isInteger(reps) || reps < 1 || reps > 10000 ||
+          (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10))) {
         byId('sessionStatus').textContent = 'Pri odcvičených sériách skontroluj váhu a počet opakovaní.';
         return;
       }
-      sets.push({weight,reps});
+      sets.push({weight,reps,rir});
     }
-    if (sets.length) result.push({name:exercise.name,sets});
+    if (sets.length) result.push({name:exercise.name,sets,note:String(exercise.note || '').slice(0,500)});
   }
   if (!result.length) {
     byId('sessionStatus').textContent = 'Označ aspoň jednu odcvičenú sériu.';
@@ -963,7 +1041,10 @@ byId('sessionForm').onsubmit = async event => {
   }
   const user = currentUser;
   const draft = sessionDraft;
-  const body = {id:draft.id,title:draft.title,day:draft.day,minutes:Number(byId('sessionMinutes').value),exercise_results:result};
+  const duration = draft.manualMinutes === undefined
+    ? Math.max(1,Math.min(1440,Math.round((Date.now()-draft.started)/60000)))
+    : Number(byId('sessionMinutes').value);
+  const body = {id:draft.id,title:draft.title,day:draft.day,minutes:duration,exercise_results:result};
   sessionSaving = true;
   const controls = Array.from(byId('sessionForm').querySelectorAll('input,button'));
   const disabledBefore = controls.map(control => control.disabled);
