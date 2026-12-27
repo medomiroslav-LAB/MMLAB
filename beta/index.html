@@ -109,6 +109,7 @@ dialog::backdrop{background:#040706bd}
 .set-row input[type=checkbox]{width:22px;height:22px;margin:0 4px 11px}
 .set-row .set-rir{grid-column:2 / 4}
 .set-row .set-check{grid-column:4;grid-row:1}
+.set-row .set-mode{grid-column:2 / -1;justify-self:start;padding:7px 10px;font-size:12px}
 .rest-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#102a23;border:1px solid #335347;border-radius:12px;margin-bottom:12px}
 .rest-bar button{padding:9px}
 .exercise-note{margin-top:12px}
@@ -194,7 +195,7 @@ dialog::backdrop{background:#040706bd}
           <select id="splitExercise"></select>
           <div class="split-fields">
             <label>Série<input id="splitSets" type="number" min="1" max="12" value="3"></label>
-            <label>Opakovania<input id="splitReps" type="text" maxlength="30" value="8–12"></label>
+            <label>Opakovania alebo čas<input id="splitReps" type="text" maxlength="30" value="8–12"></label>
           </div>
           <button type="button" id="addSplitExercise">Pridať cvik</button>
           <div id="splitDraft"></div>
@@ -294,7 +295,7 @@ dialog::backdrop{background:#040706bd}
 <dialog id="sessionDialog" class="session-dialog">
   <form id="sessionForm">
     <h2 id="sessionTitle"></h2>
-    <p class="session-hint">Zapíš váhu v kilogramoch a počet opakovaní. Zaškrtni odcvičené série.</p>
+    <p class="session-hint">Zapíš váhu a počet opakovaní alebo čas v sekundách. Zaškrtni odcvičené série.</p>
     <div class="rest-bar">
       <span>Prestávka <strong id="restDisplay">—</strong></span>
       <button type="button" id="restStart">90 sekúnd</button>
@@ -598,6 +599,7 @@ async function loadJournal() {
       if (Array.isArray(row.exercise_results) && row.exercise_results.length) {
         const volume = row.exercise_results.reduce((total, exercise) =>
           total + (Array.isArray(exercise.sets) ? exercise.sets : []).reduce((sum, set) => {
+            if (set.mode === 'time') return sum;
             const weight = Number(set.weight);
             const reps = Number(set.reps);
             return Number.isFinite(weight) && weight >= 0 && Number.isFinite(reps) && reps > 0
@@ -637,8 +639,7 @@ async function loadJournal() {
           line.className = 'plan-content';
           const sets = Array.isArray(exercise.sets) ? exercise.sets : [];
           line.textContent = String(exercise.name || 'Cvik') + '\n' +
-            sets.map((set,index) => (index + 1) + '. séria · ' + set.weight + ' kg × ' + set.reps +
-              (set.rir === null || set.rir === undefined ? '' : ' · RIR ' + set.rir)).join('\n') +
+            sets.map((set,index) => (index + 1) + '. séria · ' + formatTrainingSet(set)).join('\n') +
             (exercise.note ? '\nPoznámka: ' + exercise.note : '');
           detail.append(line);
         }
@@ -691,7 +692,7 @@ byId('addSplitExercise').onclick = () => {
   const sets = Number(byId('splitSets').value);
   const reps = byId('splitReps').value.trim();
   if (!selected || !Number.isInteger(sets) || sets < 1 || sets > 12 || !reps || reps.length > 30) {
-    byId('splitStatus').textContent = 'Vyber cvik, počet sérií od 1 do 12 a vyplň opakovania.';
+    byId('splitStatus').textContent = 'Vyber cvik, počet sérií od 1 do 12 a vyplň cieľ série.';
     return;
   }
   if (splitDraft.length >= 40) {
@@ -860,6 +861,17 @@ function persistSessionDraft() {
   }
 }
 
+function emptyTrainingSet(exerciseId) {
+  const mode = exercisesCatalog.find(item => item.id === exerciseId)?.defaultMode === 'time' ? 'time' : 'reps';
+  return {weight:'',reps:'',duration:'',rir:'',completed:false,mode};
+}
+
+function formatTrainingSet(set) {
+  const effort = set.mode === 'time' ? set.duration + ' s' : set.reps;
+  return set.weight + ' kg × ' + effort +
+    (set.rir == null ? '' : ' · RIR ' + set.rir);
+}
+
 function beginSession(plan) {
   const existing = readSessionDraft(currentUser.id);
   if (existing && !confirm('Už máš rozpísaný tréning. Nahradiť ho novým?')) return;
@@ -883,7 +895,7 @@ function beginSession(plan) {
       target:String(item.reps || '').slice(0,30),
       note:'',
       sets:Array.from({length:Math.min(12,Math.max(1,Number(item.sets) || 3))},
-        () => ({weight:'',reps:'',rir:'',completed:false}))
+        () => emptyTrainingSet(item.id))
     }))
   };
   byId('sessionMinutes').value = '';
@@ -898,6 +910,7 @@ function findExerciseHistory(workouts, exercise) {
   const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
   let latest = null;
   let best = null;
+  let longest = null;
   for (const workout of workouts) {
     if (!Array.isArray(workout.exercise_results)) continue;
     for (const recorded of workout.exercise_results) {
@@ -908,17 +921,23 @@ function findExerciseHistory(workouts, exercise) {
       if (!match) continue;
       const valid = recorded.sets.filter(set =>
         set && Number.isFinite(Number(set.weight)) && Number(set.weight) >= 0 &&
-        Number.isInteger(Number(set.reps)) && Number(set.reps) > 0
+        (set.mode === 'time'
+          ? Number.isInteger(Number(set.duration)) && Number(set.duration) > 0
+          : Number.isInteger(Number(set.reps)) && Number(set.reps) > 0)
       );
       if (!valid.length) continue;
       if (!latest) latest = {day:workout.day,sets:valid,note:recorded.note};
       for (const set of valid) {
+        if (set.mode === 'time') {
+          if (!longest || Number(set.duration) > Number(longest.duration)) longest = set;
+          continue;
+        }
         if (!best || Number(set.weight) > Number(best.weight) ||
             (Number(set.weight) === Number(best.weight) && Number(set.reps) > Number(best.reps))) best = set;
       }
     }
   }
-  return latest ? {latest,best} : null;
+  return latest ? {latest,best,longest} : null;
 }
 
 function updateRestTimer() {
@@ -1015,13 +1034,13 @@ function renderSession() {
       const selected = exercisesCatalog.find(item => item.id === replacement.value);
       if (!selected || (selected.id === exercise.exerciseId && selected.name === exercise.name)) return;
       const recorded = exercise.note || exercise.sets.some(set =>
-        set.completed || set.weight !== '' || set.reps !== '' || (set.rir !== '' && set.rir != null));
+        set.completed || [set.weight,set.reps,set.duration,set.rir].some(value => value != null && value !== ''));
       if (recorded && !confirm('Nahradiť „' + exercise.name + '“? Jeho zapísané série a poznámka sa vymažú.')) return;
       exercise.exerciseId = selected.id;
       exercise.name = selected.name;
       exercise.note = '';
       exercise.target = '';
-      exercise.sets = exercise.sets.map(() => ({weight:'',reps:'',rir:'',completed:false}));
+      exercise.sets = exercise.sets.map(() => emptyTrainingSet(selected.id));
       persistSessionDraft();
       renderSession();
     };
@@ -1032,17 +1051,17 @@ function renderSession() {
       const previous = document.createElement('div');
       previous.className = 'exercise-previous';
       const date = history.latest.day ? new Date(history.latest.day + 'T12:00').toLocaleDateString('sk-SK') : '';
-      const lines = history.latest.sets.map(set => set.weight + ' kg × ' + set.reps +
-        (set.rir === null || set.rir === undefined ? '' : ' · RIR ' + set.rir));
+      const lines = history.latest.sets.map(formatTrainingSet);
       previous.textContent = 'Naposledy' + (date ? ' · ' + date : '') + '\n' +
-        lines.join('  |  ') + '\nNajvyššia zaznamenaná váha: ' +
-        history.best.weight + ' kg × ' + history.best.reps +
+        lines.join('  |  ') +
+        (history.best ? '\nNajvyššia zaznamenaná váha: ' + history.best.weight + ' kg × ' + history.best.reps : '') +
+        (history.longest ? '\nNajdlhšia séria: ' + history.longest.duration + ' s' : '') +
         (history.latest.note ? '\nPoznámka z minula: ' + history.latest.note : '');
       card.append(previous);
     }
     if (exercise.target) {
       const goal = document.createElement('small');
-      goal.textContent = 'Plánované opakovania: ' + exercise.target;
+      goal.textContent = 'Cieľ série: ' + exercise.target;
       card.append(goal);
     }
     exercise.sets.forEach((set,setIndex) => {
@@ -1052,13 +1071,15 @@ function renderSession() {
       number.className = 'set-number';
       number.textContent = String(setIndex + 1) + '.';
       row.append(number);
-      for (const [field,caption,max] of [['weight','Váha (kg)',2000],['reps','Opakovania',10000],['rir','RIR (voliteľné)',10]]) {
+      const timed = set.mode === 'time';
+      const effort = timed ? ['duration','Trvanie (s)',86400] : ['reps','Opakovania',10000];
+      for (const [field,caption,max] of [['weight','Váha (kg)',2000],effort,['rir','RIR (voliteľné)',10]]) {
         const label = document.createElement('label');
         if (field === 'rir') label.className = 'set-rir';
         label.textContent = caption;
         const input = document.createElement('input');
         input.type = 'number';
-        input.min = field === 'reps' ? '1' : '0';
+        input.min = field === effort[0] ? '1' : '0';
         input.max = String(max);
         input.step = field === 'weight' ? 'any' : '1';
         input.value = set[field] ?? '';
@@ -1078,6 +1099,19 @@ function renderSession() {
         if (done.checked) startRestTimer();
       };
       row.append(done);
+      const modeButton = document.createElement('button');
+      modeButton.type = 'button';
+      modeButton.className = 'set-mode';
+      modeButton.textContent = timed ? 'Prepnúť na opakovania' : 'Prepnúť na čas';
+      modeButton.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' · ' + modeButton.textContent);
+      modeButton.onclick = () => {
+        set.mode = timed ? 'reps' : 'time';
+        set.completed = false;
+        persistSessionDraft();
+        renderSession();
+        container.children[exerciseIndex].querySelectorAll('.set-mode')[setIndex]?.focus();
+      };
+      row.append(modeButton);
       card.append(row);
     });
     const actions = document.createElement('div');
@@ -1087,7 +1121,7 @@ function renderSession() {
     add.textContent = '+ Séria';
     add.disabled = exercise.sets.length >= 12;
     add.onclick = () => {
-      exercise.sets.push({weight:'',reps:'',rir:'',completed:false});
+      exercise.sets.push(emptyTrainingSet(exercise.exerciseId));
       persistSessionDraft();
       renderSession();
     };
@@ -1128,7 +1162,7 @@ byId('sessionAddButton').onclick = () => {
   if (!selected) return;
   sessionDraft.exercises.push({
     exerciseId:selected.id,name:selected.name,target:'',note:'',
-    sets:[{weight:'',reps:'',rir:'',completed:false}]
+    sets:[emptyTrainingSet(selected.id)]
   });
   persistSessionDraft();
   renderSession();
@@ -1167,15 +1201,16 @@ byId('sessionForm').onsubmit = async event => {
     const sets = [];
     for (const set of exercise.sets.filter(item => item.completed)) {
       const weight = set.weight === '' ? 0 : Number(set.weight);
-      const reps = Number(set.reps);
+      const timed = set.mode === 'time';
+      const effort = Number(timed ? set.duration : set.reps);
       const rir = set.rir === '' || set.rir === undefined ? null : Number(set.rir);
       if (!Number.isFinite(weight) || weight < 0 || weight > 2000 ||
-          !Number.isInteger(reps) || reps < 1 || reps > 10000 ||
+          !Number.isInteger(effort) || effort < 1 || effort > (timed ? 86400 : 10000) ||
           (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10))) {
-        byId('sessionStatus').textContent = 'Pri odcvičených sériách skontroluj váhu a počet opakovaní.';
+        byId('sessionStatus').textContent = 'Pri odcvičených sériách skontroluj váhu, opakovania alebo čas v sekundách a RIR.';
         return;
       }
-      sets.push({weight,reps,rir});
+      sets.push(timed ? {weight,mode:'time',duration:effort,rir} : {weight,reps:effort,rir});
     }
     if (sets.length) result.push({name:exercise.name,exerciseId:exercise.exerciseId || null,sets,note:String(exercise.note || '').slice(0,500)});
   }
