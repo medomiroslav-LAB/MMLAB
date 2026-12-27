@@ -119,6 +119,12 @@ dialog::backdrop{background:#040706bd}
 .set-row .set-check{grid-column:4;grid-row:1}
 .set-row .set-mode{grid-column:2 / -1;justify-self:start;padding:7px 10px;font-size:12px}
 .set-row .set-countdown-start{grid-column:2 / -1;justify-self:start}
+.set-technique{grid-column:2 / -1;min-width:0}
+.set-technique select{margin-top:5px}
+.set-technique p{margin:8px 0}
+.set-technique button{font-size:.8rem;margin:5px 5px 0 0;padding:7px}
+.technique-part{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 8px;margin:9px 0}
+.technique-part strong{grid-column:1 / -1;font-size:.8rem}
 .superset-rounds{border:1px solid #536a85;border-radius:12px;padding:12px;margin:12px 0}
 .superset-rounds h3,.superset-rounds h4{margin:8px 0}
 .warmup-set .set-number{color:#f1ce7b}
@@ -202,6 +208,13 @@ dialog::backdrop{background:#040706bd}
         <button class="primary password-submit">Uložiť nové heslo</button>
       </form>
     </details>
+    <details class="catalog" id="splitTemplates">
+      <summary>Hotové tréningové splity</summary>
+      <label for="splitTemplate">Vyber split</label>
+      <select id="splitTemplate"><option value="">Vyber z knižnice</option></select>
+      <p class="plan-content" id="templatePreview" hidden></p>
+      <button type="button" class="secondary" id="useSplitTemplate" hidden></button>
+    </details>
     <div id="coach" hidden>
       <details class="catalog" id="splitSection">
         <summary>Moje tréningové splity</summary>
@@ -210,6 +223,12 @@ dialog::backdrop{background:#040706bd}
           <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
           <label for="splitExercise">Cvik</label>
           <select id="splitExercise"></select>
+          <label for="splitTechnique">Technika prvého cviku</label>
+          <select id="splitTechnique">
+            <option value="standard">Klasická séria</option>
+            <option value="dropset">Dropset</option>
+            <option value="restpause">Rest-pause</option>
+          </select>
           <label for="splitPartner">Druhý cvik do supersérie (voliteľné)</label>
           <select id="splitPartner"><option value="">Bez supersérie</option></select>
           <div class="split-fields">
@@ -357,7 +376,7 @@ dialog::backdrop{background:#040706bd}
     <button type="button" id="setCountdownCancel">Zrušiť odpočet</button>
   </div>
 </dialog>
-<script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}];
+<script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}]; window.MM_DEFAULT_SPLITS = [{"id":"split-fullbody-beginner","name":"FULLBODY A – Základná sila & Stred tela","tag":"Fullbody","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-13","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-fullbody-b","name":"FULLBODY B – Komplexný rozvoj & Kondícia","tag":"Fullbody","blocks":[{"type":"single","exerciseId":"ex-3","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-28","exerciseId2":"ex-33","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-124","sets":3,"technique":"standard"}]},{"id":"split-glutes-a","name":"GLUTES & ZADOK A – Guľatý zadok & Sila","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-9","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-6","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-140","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"}]},{"id":"split-glutes-b","name":"GLUTES & ZADOK B – Tvarovanie & Izolácia","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-3","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-68","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-76","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-141","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-women-fullbody","name":"ŽENSKÉ FULLBODY – Pevný zadok & Tónovaný vrch","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-9","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-28","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-124","sets":3,"technique":"standard"}]},{"id":"split-home-glutes","name":"DOMÁCI ZADOK & BRUCHO – Bez fitka (25 min)","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-74","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-9","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-17","sets":2,"technique":"standard"},{"type":"superset","exerciseId":"ex-50","exerciseId2":"ex-51","sets":3,"technique":"superset"}]},{"id":"split-ul-upper-a","name":"UPPER A – Vrch tela (Ťažký základ)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-11","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-20","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-32","exerciseId2":"ex-38","sets":3,"technique":"superset"}]},{"id":"split-ul-lower-a","name":"LOWER A – Spodok tela (Drepy & Lýtka)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-1","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-5","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-ul-upper-b","name":"UPPER B – Vrch tela (Hypertrofia)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-28","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-31","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-34","exerciseId2":"ex-41","sets":3,"technique":"superset"}]},{"id":"split-ul-lower-b","name":"LOWER B – Spodok tela (Zadný reťazec & Lýtka)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-69","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-6","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-126","sets":3,"technique":"standard"}]},{"id":"split-push-mirome","name":"PUSH – Prsia, Ramená & Triceps","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-62","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-14","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-28","exerciseId2":"ex-63","sets":3,"technique":"superset"},{"type":"superset","exerciseId":"ex-38","exerciseId2":"ex-40","sets":3,"technique":"superset"}]},{"id":"split-pull-mirome","name":"PULL – Chrbát & Biceps","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-18","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"restpause"},{"type":"single","exerciseId":"ex-22","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-31","exerciseId2":"ex-32","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-34","sets":3,"technique":"dropset"}]},{"id":"split-legs-mirome","name":"LEGS & CORE – Nohy, Lýtka & Brucho","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-1","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-3","sets":3,"technique":"restpause"},{"type":"superset","exerciseId":"ex-5","exerciseId2":"ex-6","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-47","sets":4,"technique":"dropset"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-runners-strength","name":"BEŽCI A – Sila nôh, Lýtka & Stabilita","tag":"Atletika","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-68","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-121","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-51","sets":3,"technique":"standard"}]},{"id":"split-runners-explosive","name":"BEŽCI B – Skoky, Odraz & Core","tag":"Atletika","blocks":[{"type":"single","exerciseId":"ex-56","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-58","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-135","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-76","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-119","exerciseId2":"ex-121","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-126","sets":3,"technique":"standard"}]},{"id":"split-home-fullbody","name":"DOMÁCE FULLBODY – Vlastná váha / Jednoručky","tag":"Doma","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-17","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-74","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-22","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]}];
 'use strict';
 const byId = id => document.getElementById(id);
 const loginForm = byId('auth');
@@ -506,6 +525,9 @@ function showLogin(message = '') {
   byId('splitList').replaceChildren();
   byId('splitStatus').textContent = '';
   byId('splitSection').open = false;
+  byId('splitTemplates').open = false;
+  byId('splitTemplate').value = '';
+  renderSplitTemplate();
   plansRevision++;
   planRequestId = null;
   byId('plans').hidden = true;
@@ -647,8 +669,10 @@ async function loadJournal() {
             if (set.mode === 'time' || set.warmup) return sum;
             const weight = Number(set.weight);
             const reps = Number(set.reps);
+            const extra = Array.isArray(set.parts) ? set.parts.reduce((total,part) =>
+              total + (Number(part.weight) || 0) * (Number(part.reps) || 0),0) : 0;
             return Number.isFinite(weight) && weight >= 0 && Number.isFinite(reps) && reps > 0
-              ? sum + weight * reps : sum;
+              ? sum + weight * reps + extra : sum;
           }, 0), 0);
         const volumeLabel = document.createElement('small');
         volumeLabel.textContent = 'Objem ' + Number(volume.toFixed(2)).toLocaleString('sk-SK') + ' kg';
@@ -697,6 +721,50 @@ for (const exercise of exercisesCatalog) {
   byId('sessionAddExercise').add(new Option(exercise.name, exercise.id));
 }
 
+const splitTemplates = window.MM_DEFAULT_SPLITS || [];
+for (const template of splitTemplates) {
+  byId('splitTemplate').add(new Option(template.name,template.id));
+}
+
+function splitItemLine(item) {
+  const technique = advancedTechnique(item.technique);
+  const labels = [item.superset ? 'Superséria' : '',technique ? techniqueLabel(technique) : ''].filter(Boolean);
+  return (labels.length ? labels.join(' · ') + ' · ' : '') +
+    item.name + ' – ' + item.sets + ' série × ' + item.reps;
+}
+
+function selectedSplitTemplate() {
+  return splitTemplates.find(template => template.id === byId('splitTemplate').value);
+}
+
+function renderSplitTemplate() {
+  const template = selectedSplitTemplate();
+  const button = byId('useSplitTemplate');
+  const preview = byId('templatePreview');
+  preview.hidden = button.hidden = !template;
+  preview.textContent = template ? presetExerciseItems(template,exercisesCatalog).map(splitItemLine).join('\n') : '';
+  button.textContent = currentUser?.role === 'coach' ? 'Použiť ako vlastný split' : 'Začať tréning zo šablóny';
+}
+
+byId('splitTemplate').onchange = renderSplitTemplate;
+byId('useSplitTemplate').onclick = () => {
+  const template = selectedSplitTemplate();
+  if (!template || !currentUser) return;
+  const items = presetExerciseItems(template,exercisesCatalog);
+  if (currentUser.role === 'client') {
+    beginSession({title:template.name,exercise_items:items});
+    return;
+  }
+  if (splitDraft.length && !confirm('Nahradiť rozpísaný split touto šablónou?')) return;
+  splitDraft = items;
+  splitRequestId = null;
+  byId('splitName').value = template.name;
+  byId('splitSection').open = true;
+  byId('splitStatus').textContent = '';
+  renderSplitDraft();
+  byId('splitName').focus();
+};
+
 function renderSplitDraft() {
   const list = byId('splitDraft');
   list.replaceChildren();
@@ -704,7 +772,7 @@ function renderSplitDraft() {
     const row = document.createElement('div');
     row.className = 'split-row';
     const name = document.createElement('span');
-    name.textContent = (exercise.superset ? 'Superséria · ' : '') + exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps;
+    name.textContent = splitItemLine(exercise);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Odobrať';
@@ -727,6 +795,7 @@ byId('addSplitExercise').onclick = () => {
   const reps = byId('splitReps').value.trim();
   const partner = exercisesCatalog.find(item => item.id === byId('splitPartner').value);
   const partnerTarget = byId('splitPartnerTarget').value.trim();
+  const technique = advancedTechnique(byId('splitTechnique').value);
   if (!selected || !Number.isInteger(sets) || sets < 1 || sets > 12 || !reps || reps.length > 30) {
     byId('splitStatus').textContent = 'Vyber cvik, počet sérií od 1 do 12 a vyplň cieľ série.';
     return;
@@ -735,12 +804,16 @@ byId('addSplitExercise').onclick = () => {
     byId('splitStatus').textContent = 'Pre supersériu vyber iný druhý cvik a vyplň jeho cieľ.';
     return;
   }
+  if (technique && selected.defaultMode === 'time') {
+    byId('splitStatus').textContent = 'Dropset a rest-pause použi pri sériách na opakovania.';
+    return;
+  }
   if (splitDraft.length + (partner ? 2 : 1) > 40) {
     byId('splitStatus').textContent = 'Split môže obsahovať najviac 40 cvikov.';
     return;
   }
   const superset = partner ? crypto.randomUUID() : null;
-  splitDraft.push({ id:selected.id, name:selected.name, sets, reps, superset });
+  splitDraft.push({ id:selected.id, name:selected.name, sets, reps, superset, technique });
   if (partner) splitDraft.push({id:partner.id,name:partner.name,sets,reps:partnerTarget,superset});
   splitRequestId = null;
   byId('splitStatus').textContent = '';
@@ -803,8 +876,7 @@ async function loadSplits() {
       title.textContent = split.name;
       const lines = document.createElement('p');
       lines.className = 'plan-content';
-      const formatted = split.exercises.map(item => (item.superset ? 'Superséria · ' : '') + String(item.name || '') + ' – ' +
-        String(item.sets || '') + ' série × ' + String(item.reps || '')).join('\n');
+      const formatted = split.exercises.map(splitItemLine).join('\n');
       lines.textContent = formatted;
       const send = document.createElement('button');
       send.type = 'button';
@@ -907,15 +979,41 @@ function persistSessionDraft() {
   }
 }
 
-function emptyTrainingSet(exerciseId) {
+function advancedTechnique(value) {
+  return value === 'dropset' || value === 'restpause' ? value : null;
+}
+
+function techniqueLabel(value) {
+  return value === 'dropset' ? 'Dropset' : 'Rest-pause';
+}
+
+function presetExerciseItems(template, catalog) {
+  return template.blocks.flatMap((block,index) => {
+    const paired = block.type === 'superset';
+    const ids = paired ? [block.exerciseId,block.exerciseId2] : [block.exerciseId];
+    return ids.map(id => {
+      const exercise = catalog.find(item => item.id === id);
+      return {id,name:exercise.name,sets:block.sets,
+        reps:exercise.defaultMode === 'time' ? '45 s' : '8–12',
+        superset:paired ? template.id + '-' + index : null,
+        technique:advancedTechnique(block.technique)};
+    });
+  });
+}
+
+function emptyTrainingSet(exerciseId, technique) {
   const mode = exercisesCatalog.find(item => item.id === exerciseId)?.defaultMode === 'time' ? 'time' : 'reps';
-  return {weight:'',reps:'',duration:'',rir:'',completed:false,mode};
+  return {weight:'',reps:'',duration:'',rir:'',completed:false,mode,
+    technique:mode === 'reps' ? advancedTechnique(technique) : null};
 }
 
 function formatTrainingSet(set) {
   const effort = set.mode === 'time' ? set.duration + ' s' : set.reps;
+  const technique = advancedTechnique(set.technique);
+  const parts = technique && Array.isArray(set.parts) ? set.parts.map(part => part.weight + ' kg × ' + part.reps) : [];
   return (set.warmup ? 'Rozcvičovacia · ' : '') + set.weight + ' kg × ' + effort +
-    (set.rir == null ? '' : ' · RIR ' + set.rir);
+    (set.rir == null ? '' : ' · RIR ' + set.rir) +
+    (technique ? ' · ' + techniqueLabel(technique) + (parts.length ? ' → ' + parts.join(' → ') : '') : '');
 }
 
 function trainingExerciseName(value) {
@@ -1145,9 +1243,10 @@ function beginSession(plan) {
       name:String(item.name || '').slice(0,200),
       target:String(item.reps || '').slice(0,30),
       superset: typeof item.superset === 'string' ? item.superset : null,
+      technique:advancedTechnique(item.technique),
       note:'',
       sets:Array.from({length:Math.min(12,Math.max(1,Number(item.sets) || 3))},
-        () => emptyTrainingSet(item.id))
+        () => emptyTrainingSet(item.id,item.technique))
     }))
   };
   byId('sessionMinutes').value = '';
@@ -1264,9 +1363,9 @@ function resumeRestTimer() {
   updateRestTimer();
   if (sessionDraft?.restUntil) restInterval = setInterval(updateRestTimer, 500);
 }
-function startRestTimer(defaultSeconds = 90) {
+function startRestTimer(defaultSeconds = 90, useWorkoutSetting = true) {
   enableTimerSound();
-  const seconds = sessionDraft.restSeconds ?? defaultSeconds;
+  const seconds = (useWorkoutSetting ? sessionDraft.restSeconds : null) ?? defaultSeconds;
   sessionDraft.restUntil = Date.now() + seconds * 1000;
   persistSessionDraft();
   resumeRestTimer();
@@ -1434,6 +1533,117 @@ function warmupControls(exercise, previousWeight) {
   return controls;
 }
 
+function writeTechniqueParts(set, technique, mainWeight) {
+  const parts = set.parts || [];
+  if (!parts.length || parts.length > 3) return null;
+  const result = [];
+  let previousWeight = mainWeight;
+  for (const part of parts) {
+    const reps = Number(part.reps);
+    const weight = technique === 'restpause' ? mainWeight : Number(part.weight);
+    if (!Number.isInteger(reps) || reps < 1 || reps > 10000) return null;
+    if (technique === 'dropset' && (part.weight === '' || !Number.isFinite(weight) || weight < 0 || weight >= previousWeight)) {
+      return null;
+    }
+    result.push({weight,reps});
+    previousWeight = weight;
+  }
+  return result;
+}
+
+function techniqueControls(exercise, set, setLabel, checkbox) {
+  const box = document.createElement('div');
+  box.className = 'set-technique';
+  const description = exercise.name + ', ' + setLabel;
+  const label = document.createElement('label');
+  label.textContent = 'Technika série';
+  const select = document.createElement('select');
+  select.setAttribute('aria-label',description + ' · Technika série');
+  select.add(new Option('Klasická séria','standard'));
+  select.add(new Option('Dropset','dropset'));
+  select.add(new Option('Rest-pause','restpause'));
+  select.value = advancedTechnique(set.technique) || 'standard';
+  label.append(select);
+  const details = document.createElement('div');
+  box.append(label,details);
+  function invalidateCompletion() {
+    set.completed = false;
+    checkbox.checked = false;
+    persistSessionDraft();
+  }
+  const renderParts = () => {
+    details.replaceChildren();
+    const technique = advancedTechnique(set.technique);
+    if (!technique) return;
+    const instruction = document.createElement('p');
+    instruction.textContent = technique === 'dropset'
+      ? 'Po hlavnej sérii zníž váhu pri každom pokračovaní.'
+      : 'Po krátkej pauze zapíš ďalšie opakovania s rovnakou váhou.';
+    details.append(instruction);
+    if (technique === 'restpause') {
+      const pause = document.createElement('button');
+      pause.type = 'button';
+      pause.textContent = 'Krátka pauza · 15 s';
+      pause.setAttribute('aria-label',description + ' · Krátka pauza 15 s');
+      pause.onclick = () => startRestTimer(15,false);
+      details.append(pause);
+    }
+    const parts = set.parts ?? [{weight:'',reps:''}];
+    parts.forEach((part,index) => {
+      const fields = document.createElement('div');
+      fields.className = 'technique-part';
+      const heading = document.createElement('strong');
+      const partLabel = (technique === 'dropset' ? 'Zníženie ' : 'Pokračovanie ') + (index + 1);
+      heading.textContent = partLabel;
+      fields.append(heading);
+      const definitions = technique === 'dropset'
+        ? [['weight','Váha (kg)',0,2000],['reps','Opakovania',1,10000]]
+        : [['reps','Opakovania',1,10000]];
+      for (const [field,caption,min,max] of definitions) {
+        const fieldLabel = document.createElement('label');
+        fieldLabel.textContent = caption;
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = String(min);
+        input.max = String(max);
+        input.step = field === 'weight' ? 'any' : '1';
+        input.value = part[field];
+        input.setAttribute('aria-label',description + ' · ' + partLabel + ' · ' + caption);
+        input.oninput = () => { part[field] = input.value; set.parts = parts; invalidateCompletion(); };
+        fieldLabel.append(input);
+        fields.append(fieldLabel);
+      }
+      details.append(fields);
+    });
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.textContent = 'Pridať pokračovanie';
+    add.disabled = parts.length >= 3;
+    add.onclick = () => {
+      set.parts = [...parts,{weight:'',reps:''}];
+      invalidateCompletion();
+      renderParts();
+    };
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = 'Odobrať posledné pokračovanie';
+    remove.disabled = parts.length <= 1;
+    remove.onclick = () => {
+      set.parts = parts.slice(0,-1);
+      invalidateCompletion();
+      renderParts();
+    };
+    details.append(add,remove);
+  };
+  select.onchange = () => {
+    set.technique = advancedTechnique(select.value);
+    invalidateCompletion();
+    renderParts();
+  };
+  renderParts();
+  return box;
+}
+
 function renderSession() {
   byId('sessionTitle').textContent = sessionDraft.title;
   byId('restSeconds').value = sessionDraft.restSeconds ?? '';
@@ -1520,7 +1730,9 @@ function renderSession() {
       exercise.name = selected.name;
       exercise.note = '';
       exercise.target = '';
-      exercise.sets = exercise.sets.map(set => ({...emptyTrainingSet(selected.id),warmup:set.warmup || undefined}));
+      exercise.sets = exercise.sets.map(set => ({
+        ...emptyTrainingSet(selected.id,set.technique),warmup:set.warmup || undefined
+      }));
       persistSessionDraft();
       renderSession();
     };
@@ -1617,6 +1829,7 @@ function renderSession() {
         start.onclick = () => startSetCountdown(exercise,set,setLabel,done,start,durationInput);
         row.append(start);
       }
+      if (!timed && !set.warmup) row.append(techniqueControls(exercise,set,setLabel,done));
       card.append(row);
       if (!set.warmup) workingRows.push(row);
     });
@@ -1627,7 +1840,7 @@ function renderSession() {
     add.textContent = '+ Séria';
     add.disabled = workingRows.length >= 12;
     add.onclick = () => {
-      exercise.sets.push(emptyTrainingSet(exercise.exerciseId));
+      exercise.sets.push(emptyTrainingSet(exercise.exerciseId,exercise.technique));
       persistSessionDraft();
       renderSession();
     };
@@ -1738,6 +1951,17 @@ byId('sessionForm').onsubmit = async event => {
         return;
       }
       const recorded = timed ? {weight,mode:'time',duration:effort,rir} : {weight,reps:effort,rir};
+      const technique = !timed && !set.warmup ? advancedTechnique(set.technique) : null;
+      if (technique) {
+        const parts = writeTechniqueParts(set,technique,weight);
+        if (!parts) {
+          byId('sessionStatus').textContent = exercise.name + ' · ' + techniqueLabel(technique) +
+            (technique === 'dropset' ? ': vyplň opakovania a postupne nižšie váhy.' : ': vyplň opakovania po krátkej pauze.');
+          return;
+        }
+        recorded.technique = technique;
+        recorded.parts = parts;
+      }
       if (set.warmup) recorded.warmup = true;
       sets.push(recorded);
     }
