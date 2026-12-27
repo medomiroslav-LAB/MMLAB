@@ -119,6 +119,9 @@ dialog::backdrop{background:#040706bd}
 .set-row .set-check{grid-column:4;grid-row:1}
 .set-row .set-mode{grid-column:2 / -1;justify-self:start;padding:7px 10px;font-size:12px}
 .set-row .set-countdown-start{grid-column:2 / -1;justify-self:start}
+.superset-rounds{border:1px solid #536a85;border-radius:12px;padding:12px;margin:12px 0}
+.superset-rounds h3,.superset-rounds h4{margin:8px 0}
+.warmup-set .set-number{color:#f1ce7b}
 .set-countdown-display{font-size:clamp(2rem,11vw,4rem);font-variant-numeric:tabular-nums;text-align:center;margin:14px 0}
 .rest-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#102a23;border:1px solid #335347;border-radius:12px;margin-bottom:12px}
 .rest-bar button{padding:9px}
@@ -207,10 +210,13 @@ dialog::backdrop{background:#040706bd}
           <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
           <label for="splitExercise">Cvik</label>
           <select id="splitExercise"></select>
+          <label for="splitPartner">Druhý cvik do supersérie (voliteľné)</label>
+          <select id="splitPartner"><option value="">Bez supersérie</option></select>
           <div class="split-fields">
             <label>Série<input id="splitSets" type="number" min="1" max="12" value="3"></label>
             <label>Opakovania alebo čas<input id="splitReps" type="text" maxlength="30" value="8–12"></label>
           </div>
+          <label id="splitPartnerFields" hidden>Opakovania alebo čas druhého cviku<input id="splitPartnerTarget" type="text" maxlength="30" value="8–12"></label>
           <button type="button" id="addSplitExercise">Pridať cvik</button>
           <div id="splitDraft"></div>
           <button class="primary password-submit">Uložiť split</button>
@@ -287,6 +293,10 @@ dialog::backdrop{background:#040706bd}
         <div><small>Čas tréningu</small><strong id="duration"></strong></div>
         <div class="graph" id="graph" aria-label="Denné minúty tréningu"></div>
       </div>
+      <details id="personalRecords" class="workout-detail" hidden>
+        <summary>Osobné rekordy</summary>
+        <ul id="recordList"></ul>
+      </details>
       <h2>História tréningov</h2>
       <div id="history"></div>
     </div>
@@ -473,7 +483,9 @@ function clearJournal() {
   loadedWorkouts = null;
   revision++;
   byId('journal').hidden = true;
-  for (const id of ['heading','count','duration','graph','history','notice']) {
+  byId('personalRecords').hidden = true;
+  byId('personalRecords').open = false;
+  for (const id of ['heading','count','duration','graph','history','notice','recordList']) {
     byId(id).replaceChildren();
   }
 }
@@ -489,6 +501,7 @@ function showLogin(message = '') {
   splitDraft = [];
   splitRequestId = null;
   byId('splitForm').reset();
+  byId('splitPartnerFields').hidden = true;
   byId('splitDraft').replaceChildren();
   byId('splitList').replaceChildren();
   byId('splitStatus').textContent = '';
@@ -631,7 +644,7 @@ async function loadJournal() {
       if (Array.isArray(row.exercise_results) && row.exercise_results.length) {
         const volume = row.exercise_results.reduce((total, exercise) =>
           total + (Array.isArray(exercise.sets) ? exercise.sets : []).reduce((sum, set) => {
-            if (set.mode === 'time') return sum;
+            if (set.mode === 'time' || set.warmup) return sum;
             const weight = Number(set.weight);
             const reps = Number(set.reps);
             return Number.isFinite(weight) && weight >= 0 && Number.isFinite(reps) && reps > 0
@@ -664,6 +677,7 @@ async function loadJournal() {
       byId('history').append(workoutDetail(row,workouts));
     }
     if (!workouts.length) byId('history').textContent = 'Zatiaľ bez tréningov.';
+    renderPersonalRecords(workouts);
     byId('journal').hidden = false;
   } catch (error) {
     if (version === revision) byId('notice').textContent = error.message;
@@ -679,6 +693,7 @@ byId('clients').onchange = () => {
 
 for (const exercise of exercisesCatalog) {
   byId('splitExercise').add(new Option(exercise.name, exercise.id));
+  byId('splitPartner').add(new Option(exercise.name, exercise.id));
   byId('sessionAddExercise').add(new Option(exercise.name, exercise.id));
 }
 
@@ -689,13 +704,15 @@ function renderSplitDraft() {
     const row = document.createElement('div');
     row.className = 'split-row';
     const name = document.createElement('span');
-    name.textContent = exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps;
+    name.textContent = (exercise.superset ? 'Superséria · ' : '') + exercise.name + ' · ' + exercise.sets + ' × ' + exercise.reps;
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Odobrať';
     remove.setAttribute('aria-label', 'Odobrať ' + exercise.name);
     remove.onclick = () => {
-      splitDraft.splice(index, 1);
+      splitDraft = exercise.superset
+        ? splitDraft.filter(item => item.superset !== exercise.superset)
+        : splitDraft.filter((item,itemIndex) => itemIndex !== index);
       splitRequestId = null;
       renderSplitDraft();
     };
@@ -708,21 +725,32 @@ byId('addSplitExercise').onclick = () => {
   const selected = exercisesCatalog.find(item => item.id === byId('splitExercise').value);
   const sets = Number(byId('splitSets').value);
   const reps = byId('splitReps').value.trim();
+  const partner = exercisesCatalog.find(item => item.id === byId('splitPartner').value);
+  const partnerTarget = byId('splitPartnerTarget').value.trim();
   if (!selected || !Number.isInteger(sets) || sets < 1 || sets > 12 || !reps || reps.length > 30) {
     byId('splitStatus').textContent = 'Vyber cvik, počet sérií od 1 do 12 a vyplň cieľ série.';
     return;
   }
-  if (splitDraft.length >= 40) {
+  if (partner && (partner.id === selected.id || !partnerTarget || partnerTarget.length > 30)) {
+    byId('splitStatus').textContent = 'Pre supersériu vyber iný druhý cvik a vyplň jeho cieľ.';
+    return;
+  }
+  if (splitDraft.length + (partner ? 2 : 1) > 40) {
     byId('splitStatus').textContent = 'Split môže obsahovať najviac 40 cvikov.';
     return;
   }
-  splitDraft.push({ id:selected.id, name:selected.name, sets, reps });
+  const superset = partner ? crypto.randomUUID() : null;
+  splitDraft.push({ id:selected.id, name:selected.name, sets, reps, superset });
+  if (partner) splitDraft.push({id:partner.id,name:partner.name,sets,reps:partnerTarget,superset});
   splitRequestId = null;
   byId('splitStatus').textContent = '';
   renderSplitDraft();
 };
 
 byId('splitName').oninput = () => { splitRequestId = null; };
+byId('splitPartner').onchange = () => {
+  byId('splitPartnerFields').hidden = !byId('splitPartner').value;
+};
 byId('splitForm').onsubmit = async event => {
   event.preventDefault();
   const user = currentUser;
@@ -742,6 +770,7 @@ byId('splitForm').onsubmit = async event => {
     if (currentUser !== user) return;
     if (draftVersion === JSON.stringify([byId('splitName').value.trim(),splitDraft])) {
       byId('splitForm').reset();
+      byId('splitPartnerFields').hidden = true;
       splitDraft = [];
       splitRequestId = null;
       renderSplitDraft();
@@ -774,7 +803,7 @@ async function loadSplits() {
       title.textContent = split.name;
       const lines = document.createElement('p');
       lines.className = 'plan-content';
-      const formatted = split.exercises.map(item => String(item.name || '') + ' – ' +
+      const formatted = split.exercises.map(item => (item.superset ? 'Superséria · ' : '') + String(item.name || '') + ' – ' +
         String(item.sets || '') + ' série × ' + String(item.reps || '')).join('\n');
       lines.textContent = formatted;
       const send = document.createElement('button');
@@ -885,14 +914,17 @@ function emptyTrainingSet(exerciseId) {
 
 function formatTrainingSet(set) {
   const effort = set.mode === 'time' ? set.duration + ' s' : set.reps;
-  return set.weight + ' kg × ' + effort +
+  return (set.warmup ? 'Rozcvičovacia · ' : '') + set.weight + ' kg × ' + effort +
     (set.rir == null ? '' : ' · RIR ' + set.rir);
 }
 
+function trainingExerciseName(value) {
+  return String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
+}
+
 function sameTrainingExercise(exercise, recorded) {
-  const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
   if (exercise.exerciseId && recorded.exerciseId) return exercise.exerciseId === recorded.exerciseId;
-  return normalize(exercise.name) === normalize(recorded.name);
+  return trainingExerciseName(exercise.name) === trainingExerciseName(recorded.name);
 }
 
 function validTrainingSets(sets) {
@@ -911,7 +943,7 @@ const progressMetrics = [
 ];
 
 function progressValue(sets, metric) {
-  const values = sets.filter(set => (set.mode === 'time' ? 'time' : 'reps') === metric.mode)
+  const values = sets.filter(set => !set.warmup && (set.mode === 'time' ? 'time' : 'reps') === metric.mode)
     .map(set => Number(set[metric.field]));
   return values.length ? Math.max(...values) : null;
 }
@@ -920,7 +952,7 @@ function exerciseProgress(workouts, exercise) {
   return workouts.flatMap(workout => {
     const records = Array.isArray(workout.exercise_results) ? workout.exercise_results : [];
     const sets = records.filter(record => record && sameTrainingExercise(exercise,record))
-      .flatMap(record => validTrainingSets(record.sets));
+      .flatMap(record => validTrainingSets(record.sets).filter(set => !set.warmup));
     return sets.length ? [{id:workout.id, day:workout.day, sets}] : [];
   });
 }
@@ -931,6 +963,56 @@ function progressDate(day) {
 
 function progressNumber(number) {
   return number.toLocaleString('sk-SK',{maximumFractionDigits:2});
+}
+
+function bestTrainingRecords(sets) {
+  const records = {};
+  for (const set of sets) {
+    if (set.warmup) continue;
+    if (set.mode === 'time') {
+      const score = Number(set.duration);
+      if (!records.time || score > records.time.score) records.time = {score,set};
+    } else if (Number(set.weight) > 0) {
+      const score = Math.round(Number(set.weight) * (1 + Number(set.reps) / 30));
+      if (!records.strength || score > records.strength.score) records.strength = {score,set};
+    }
+  }
+  return records;
+}
+
+function recordLabel(type, record) {
+  if (type === 'time') return 'Najdlhšia séria ' + progressNumber(record.score) + ' s';
+  return 'Odhad maxima na 1 opakovanie ' + progressNumber(record.score) + ' kg (' +
+    record.set.weight + ' kg × ' + record.set.reps + ')';
+}
+
+function renderPersonalRecords(workouts) {
+  const exercises = workouts.flatMap(workout => (Array.isArray(workout.exercise_results) ? workout.exercise_results : []).filter(Boolean));
+  const idsByName = new Map();
+  for (const exercise of exercises) {
+    if (!exercise.exerciseId) continue;
+    const name = trainingExerciseName(exercise.name);
+    if (!idsByName.has(name)) idsByName.set(name,new Set());
+    idsByName.get(name).add(exercise.exerciseId);
+  }
+  const grouped = new Map();
+  for (const exercise of exercises) {
+    const name = trainingExerciseName(exercise.name);
+    const ids = idsByName.get(name);
+    const id = exercise.exerciseId || (ids?.size === 1 ? ids.values().next().value : null);
+    const key = id ? 'id:' + id : 'name:' + name;
+    if (!grouped.has(key)) grouped.set(key,{name:exercise.name,sets:[]});
+    for (const set of validTrainingSets(exercise.sets)) grouped.get(key).sets.push(set);
+  }
+  const list = byId('recordList');
+  for (const exercise of [...grouped.values()].sort((a,b) => String(a.name).localeCompare(String(b.name),'sk'))) {
+    const labels = Object.entries(bestTrainingRecords(exercise.sets)).map(([type,record]) => recordLabel(type,record));
+    if (!labels.length) continue;
+    const item = document.createElement('li');
+    item.textContent = (exercise.name || 'Cvik') + ' · ' + labels.join(' · ');
+    list.append(item);
+  }
+  byId('personalRecords').hidden = !list.children.length;
 }
 
 function exerciseProgressChart(progress) {
@@ -985,7 +1067,7 @@ function workoutDetail(row, workouts) {
       const section = document.createElement('section');
       section.className = 'session-exercise';
       const heading = document.createElement('h3');
-      heading.textContent = exercise.name || 'Cvik';
+      heading.textContent = (exercise.superset ? 'Superséria · ' : '') + (exercise.name || 'Cvik');
       const sets = validTrainingSets(exercise.sets);
       const lines = document.createElement('p');
       lines.className = 'plan-content';
@@ -993,10 +1075,20 @@ function workoutDetail(row, workouts) {
         (index + 1) + '. séria · ' + formatTrainingSet(set)).join('\n') : 'Bez zaznamenaných sérií.') +
         (exercise.note ? '\nPoznámka: ' + exercise.note : '');
       section.append(heading,lines);
-      if (sets.length) {
+      if (sets.some(set => !set.warmup)) {
         const progress = exerciseProgress(workouts,exercise);
         const position = progress.findIndex(entry => entry.id === row.id);
         const earlier = position < 0 ? [] : progress.slice(position + 1);
+        const oldRecords = bestTrainingRecords(earlier.flatMap(entry => entry.sets));
+        const newRecords = Object.entries(bestTrainingRecords(sets)).filter(([type,record]) =>
+          oldRecords[type] && record.score > oldRecords[type].score);
+        if (newRecords.length) {
+          const personalBest = document.createElement('p');
+          personalBest.className = 'exercise-previous';
+          personalBest.textContent = 'Nový osobný rekord · ' +
+            newRecords.map(([type,record]) => recordLabel(type,record)).join(' · ');
+          section.append(personalBest);
+        }
         const comparison = document.createElement('p');
         comparison.className = 'plan-content';
         const changes = progressMetrics.flatMap(metric => {
@@ -1052,6 +1144,7 @@ function beginSession(plan) {
       exerciseId: typeof item.id === 'string' ? item.id : null,
       name:String(item.name || '').slice(0,200),
       target:String(item.reps || '').slice(0,30),
+      superset: typeof item.superset === 'string' ? item.superset : null,
       note:'',
       sets:Array.from({length:Math.min(12,Math.max(1,Number(item.sets) || 3))},
         () => emptyTrainingSet(item.id))
@@ -1073,7 +1166,7 @@ function findExerciseHistory(workouts, exercise) {
     if (!Array.isArray(workout.exercise_results)) continue;
     for (const recorded of workout.exercise_results) {
       if (!recorded || !sameTrainingExercise(exercise,recorded)) continue;
-      const valid = validTrainingSets(recorded.sets);
+      const valid = validTrainingSets(recorded.sets).filter(set => !set.warmup);
       if (!valid.length) continue;
       if (!latest) latest = {day:workout.day,sets:valid,note:recorded.note};
       for (const set of valid) {
@@ -1100,6 +1193,22 @@ function enableTimerSound() {
   } catch {
     // The timer still works when the browser does not allow sound.
   }
+}
+
+function sessionPartner(exercise) {
+  if (!exercise.superset) return null;
+  const index = sessionDraft.exercises.indexOf(exercise);
+  return [sessionDraft.exercises[index - 1],sessionDraft.exercises[index + 1]]
+    .find(candidate => candidate?.superset === exercise.superset) ?? null;
+}
+
+function shouldStartSetRest(exercise, set) {
+  if (set.warmup) return false;
+  const partner = sessionPartner(exercise);
+  if (!partner) return true;
+  const round = exercise.sets.filter(item => !item.warmup).indexOf(set);
+  const pairedSet = partner.sets.filter(item => !item.warmup)[round];
+  return !pairedSet || pairedSet.completed;
 }
 
 function playTimerEndSound() {
@@ -1211,7 +1320,7 @@ function stopSetCountdown() {
 
 function updateSetCountdown() {
   if (!setCountdown) return;
-  const {draft, set, checkbox, startButton, endsAt, pausedMs} = setCountdown;
+  const {draft, exercise, set, checkbox, startButton, endsAt, pausedMs} = setCountdown;
   if (sessionDraft !== draft || !byId('sessionDialog').open || !byId('setCountdownDialog').open) {
     stopSetCountdown();
     return;
@@ -1222,16 +1331,17 @@ function updateSetCountdown() {
     set.completed = true;
     checkbox.checked = true;
     startButton.disabled = true;
-    const restSeconds = startRestTimer(60);
+    const restSeconds = shouldStartSetRest(exercise,set) ? startRestTimer(60) : null;
+    if (restSeconds === null) persistSessionDraft();
     playTimerEndSound();
-    byId('sessionStatus').textContent = 'Séria odcvičená. Prestávka: ' + restSeconds + ' s.';
+    byId('sessionStatus').textContent = 'Séria odcvičená.' + (restSeconds === null ? '' : ' Prestávka: ' + restSeconds + ' s.');
     return;
   }
   const display = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
   if (byId('setCountdownDisplay').textContent !== display) byId('setCountdownDisplay').textContent = display;
 }
 
-function startSetCountdown(exercise, set, setIndex, checkbox, startButton, durationInput) {
+function startSetCountdown(exercise, set, setLabel, checkbox, startButton, durationInput) {
   if (!sessionDraft || sessionSaving || setCountdown || set.completed || set.mode !== 'time') return;
   durationInput.required = true;
   const valid = durationInput.reportValidity();
@@ -1239,9 +1349,9 @@ function startSetCountdown(exercise, set, setIndex, checkbox, startButton, durat
   if (!valid) return;
   enableTimerSound();
   const seconds = Number(durationInput.value);
-  setCountdown = {draft:sessionDraft,set,checkbox,startButton,endsAt:Date.now() + seconds * 1000,pausedMs:null};
+  setCountdown = {draft:sessionDraft,exercise,set,checkbox,startButton,endsAt:Date.now() + seconds * 1000,pausedMs:null};
   byId('sessionStatus').textContent = '';
-  byId('setCountdownLabel').textContent = exercise.name + ' · séria ' + (setIndex + 1);
+  byId('setCountdownLabel').textContent = exercise.name + ' · ' + setLabel;
   byId('setCountdownPause').textContent = 'Pozastaviť';
   byId('setCountdownDialog').showModal();
   updateSetCountdown();
@@ -1268,16 +1378,80 @@ byId('setCountdownDialog').addEventListener('cancel', event => {
   stopSetCountdown();
 });
 
+function warmupControls(exercise, previousWeight) {
+  const controls = document.createElement('details');
+  controls.className = 'exercise-replace';
+  const label = document.createElement('summary');
+  label.textContent = 'Rozcvičovacie série';
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.textContent = 'Pridať prázdnu rozcvičovaciu sériu';
+  const count = exercise.sets.filter(set => set.warmup).length;
+  const insert = sets => {
+    exercise.sets.splice(count,0,...sets);
+    persistSessionDraft();
+    renderSession();
+  };
+  add.disabled = count >= 6;
+  add.onclick = () => insert([{...emptyTrainingSet(exercise.exerciseId),warmup:true}]);
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = 'Odobrať poslednú rozcvičovaciu sériu';
+  remove.disabled = !count;
+  remove.onclick = () => {
+    if (exercise.sets[count - 1].completed && !confirm('Odobrať zaznamenanú rozcvičovaciu sériu?')) return;
+    exercise.sets.splice(count - 1,1);
+    persistSessionDraft();
+    renderSession();
+  };
+  controls.append(label,add,remove);
+  if (emptyTrainingSet(exercise.exerciseId).mode === 'time') return controls;
+  const targetLabel = document.createElement('label');
+  targetLabel.textContent = 'Pracovná váha (kg)';
+  const target = document.createElement('input');
+  target.inputMode = 'decimal';
+  target.value = previousWeight || '';
+  targetLabel.append(target);
+  const suggest = document.createElement('button');
+  suggest.type = 'button';
+  suggest.textContent = 'Pridať 3 série podľa pracovnej váhy';
+  suggest.disabled = count > 3;
+  const status = document.createElement('p');
+  status.setAttribute('role','status');
+  suggest.onclick = () => {
+    const weight = Number(String(target.value).trim().replace(',','.'));
+    if (!Number.isFinite(weight) || weight <= 20 || weight > 2000) {
+      status.textContent = 'Zadaj pracovnú váhu nad 20 kg a najviac 2 000 kg. Pre menšiu váhu pridaj rozcvičku ručne.';
+      return;
+    }
+    const sets = [[0.45,8],[0.65,4],[0.85,1]].map(([ratio,reps]) => ({
+      ...emptyTrainingSet(exercise.exerciseId),warmup:true,
+      weight:String(Math.round(weight * ratio / 2.5) * 2.5),reps:String(reps)
+    }));
+    insert(sets);
+  };
+  controls.append(targetLabel,suggest,status);
+  return controls;
+}
+
 function renderSession() {
   byId('sessionTitle').textContent = sessionDraft.title;
   byId('restSeconds').value = sessionDraft.restSeconds ?? '';
   const container = byId('sessionExercises');
   container.replaceChildren();
+  const rowsByExercise = [];
+  const workingByExercise = [];
+  const exercises = sessionDraft.exercises;
   sessionDraft.exercises.forEach((exercise, exerciseIndex) => {
+    const partner = sessionPartner(exercise);
+    const second = !!partner && partner === exercises[exerciseIndex - 1];
+    const groupStart = second ? exerciseIndex - 1 : exerciseIndex;
+    const groupEnd = groupStart + (partner ? 2 : 1);
+    const next = exercises[exerciseIndex + 1];
     const card = document.createElement('section');
     card.className = 'session-exercise';
     const title = document.createElement('h3');
-    title.textContent = exercise.name;
+    title.textContent = partner ? (second ? 'A2 · ' : 'A1 · ') + exercise.name : exercise.name;
     card.append(title);
     const controls = document.createElement('div');
     controls.className = 'exercise-controls';
@@ -1291,25 +1465,37 @@ function renderSession() {
       controls.append(button);
     };
     const move = direction => {
-      const target = exerciseIndex + direction;
-      if (target < 0 || target >= sessionDraft.exercises.length) return;
-      [sessionDraft.exercises[exerciseIndex],sessionDraft.exercises[target]] =
-        [sessionDraft.exercises[target],sessionDraft.exercises[exerciseIndex]];
+      const neighborIndex = direction < 0 ? groupStart - 1 : groupEnd;
+      const neighbor = exercises[neighborIndex];
+      if (!neighbor) return;
+      const neighborSize = sessionPartner(neighbor) ? 2 : 1;
+      const group = exercises.splice(groupStart,groupEnd - groupStart);
+      exercises.splice(groupStart + direction * neighborSize,0,...group);
       persistSessionDraft();
       renderSession();
     };
-    makeControl('Posunúť vyššie', () => move(-1), exerciseIndex === 0);
-    makeControl('Posunúť nižšie', () => move(1), exerciseIndex === sessionDraft.exercises.length - 1);
+    makeControl('Posunúť vyššie', () => move(-1), groupStart === 0);
+    makeControl('Posunúť nižšie', () => move(1), groupEnd === exercises.length);
     makeControl('Odobrať cvik', () => {
       if (sessionDraft.exercises.length <= 1) {
         byId('sessionStatus').textContent = 'Tréning musí obsahovať aspoň jeden cvik.';
         return;
       }
       if (!confirm('Odobrať cvik „' + exercise.name + '“ aj s jeho zapísanými sériami?')) return;
+      if (partner) partner.superset = null;
       sessionDraft.exercises.splice(exerciseIndex,1);
       persistSessionDraft();
       renderSession();
     });
+    if (partner || (next && !sessionPartner(next))) {
+      makeControl(partner ? 'Rozpojiť supersériu' : 'Spojiť s nasledujúcim cvikom', () => {
+        const group = partner ? null : crypto.randomUUID();
+        exercise.superset = group;
+        (partner || next).superset = group;
+        persistSessionDraft();
+        renderSession();
+      });
+    }
     card.append(controls);
     const replaceBox = document.createElement('details');
     replaceBox.className = 'exercise-replace';
@@ -1334,7 +1520,7 @@ function renderSession() {
       exercise.name = selected.name;
       exercise.note = '';
       exercise.target = '';
-      exercise.sets = exercise.sets.map(() => emptyTrainingSet(selected.id));
+      exercise.sets = exercise.sets.map(set => ({...emptyTrainingSet(selected.id),warmup:set.warmup || undefined}));
       persistSessionDraft();
       renderSession();
     };
@@ -1358,12 +1544,21 @@ function renderSession() {
       goal.textContent = 'Cieľ série: ' + exercise.target;
       card.append(goal);
     }
+    const workingRows = [];
+    workingByExercise.push(workingRows);
+    const allRows = [];
+    rowsByExercise.push(allRows);
+    let warmupNumber = 0;
     exercise.sets.forEach((set,setIndex) => {
       const row = document.createElement('div');
       row.className = 'set-row';
       const number = document.createElement('span');
       number.className = 'set-number';
-      number.textContent = String(setIndex + 1) + '.';
+      const round = setIndex - warmupNumber + 1;
+      const setLabel = set.warmup ? 'Rozcvičovacia séria ' + (++warmupNumber) : 'séria ' + round;
+      number.textContent = set.warmup ? 'R' + warmupNumber : (partner ? (second ? 'A2' : 'A1') + ' · ' : '') + round + '.';
+      if (set.warmup) row.className += ' warmup-set';
+      allRows.push(row);
       row.append(number);
       const timed = set.mode === 'time';
       let durationInput;
@@ -1379,7 +1574,7 @@ function renderSession() {
         input.step = field === 'weight' ? 'any' : '1';
         input.value = set[field] ?? '';
         if (field === 'duration') durationInput = input;
-        input.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ', ' + caption);
+        input.setAttribute('aria-label', exercise.name + ', ' + setLabel + ', ' + caption);
         input.oninput = () => { set[field] = input.value; persistSessionDraft(); };
         label.append(input);
         row.append(label);
@@ -1388,24 +1583,23 @@ function renderSession() {
       done.className = 'set-check';
       done.type = 'checkbox';
       done.checked = set.completed;
-      done.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' odcvičená');
+      done.setAttribute('aria-label', exercise.name + ', ' + setLabel + ' odcvičená');
       done.onchange = () => {
         set.completed = done.checked;
         persistSessionDraft();
-        if (done.checked) startRestTimer();
+        if (done.checked && shouldStartSetRest(exercise,set)) startRestTimer();
       };
       row.append(done);
       const modeButton = document.createElement('button');
       modeButton.type = 'button';
       modeButton.className = 'set-mode';
       modeButton.textContent = timed ? 'Prepnúť na opakovania' : 'Prepnúť na čas';
-      modeButton.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' · ' + modeButton.textContent);
+      modeButton.setAttribute('aria-label', exercise.name + ', ' + setLabel + ' · ' + modeButton.textContent);
       modeButton.onclick = () => {
         set.mode = timed ? 'reps' : 'time';
         set.completed = false;
         persistSessionDraft();
-        renderSession();
-        container.children[exerciseIndex].querySelectorAll('.set-mode')[setIndex]?.focus();
+        renderSession()[exerciseIndex][setIndex].querySelector?.('.set-mode')?.focus();
       };
       row.append(modeButton);
       if (timed) {
@@ -1414,23 +1608,24 @@ function renderSession() {
         start.className = 'set-countdown-start';
         start.textContent = 'Spustiť odpočet';
         start.disabled = set.completed;
-        start.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' · Spustiť odpočet');
+        start.setAttribute('aria-label', exercise.name + ', ' + setLabel + ' · Spustiť odpočet');
         const markCompleted = done.onchange;
         done.onchange = () => {
           markCompleted();
           start.disabled = done.checked;
         };
-        start.onclick = () => startSetCountdown(exercise,set,setIndex,done,start,durationInput);
+        start.onclick = () => startSetCountdown(exercise,set,setLabel,done,start,durationInput);
         row.append(start);
       }
       card.append(row);
+      if (!set.warmup) workingRows.push(row);
     });
     const actions = document.createElement('div');
     actions.className = 'split-actions';
     const add = document.createElement('button');
     add.type = 'button';
     add.textContent = '+ Séria';
-    add.disabled = exercise.sets.length >= 12;
+    add.disabled = workingRows.length >= 12;
     add.onclick = () => {
       exercise.sets.push(emptyTrainingSet(exercise.exerciseId));
       persistSessionDraft();
@@ -1439,7 +1634,7 @@ function renderSession() {
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.textContent = 'Odobrať poslednú sériu';
-    remove.disabled = exercise.sets.length <= 1;
+    remove.disabled = workingRows.length <= 1;
     remove.onclick = () => {
       if (exercise.sets.at(-1).completed && !confirm('Odobrať zaznamenanú sériu?')) return;
       exercise.sets.pop();
@@ -1448,6 +1643,7 @@ function renderSession() {
     };
     actions.append(add,remove);
     card.append(actions);
+    card.append(warmupControls(exercise,history?.best?.weight));
     const noteLabel = document.createElement('label');
     noteLabel.className = 'exercise-note';
     noteLabel.textContent = 'Poznámka k cviku';
@@ -1459,9 +1655,26 @@ function renderSession() {
     noteLabel.append(note);
     card.append(noteLabel);
     container.append(card);
+    if (partner && second) {
+      const firstRows = workingByExercise[exerciseIndex - 1];
+      const block = document.createElement('section');
+      block.className = 'superset-rounds';
+      const heading = document.createElement('h3');
+      heading.textContent = 'Superséria · ' + partner.name + ' + ' + exercise.name;
+      block.append(heading);
+      for (let round = 0; round < Math.max(firstRows.length,workingRows.length); round++) {
+        const label = document.createElement('h4');
+        label.textContent = 'Kolo ' + (round + 1);
+        block.append(label);
+        if (firstRows[round]) block.append(firstRows[round]);
+        if (workingRows[round]) block.append(workingRows[round]);
+      }
+      container.append(block);
+    }
   });
   byId('sessionMinutes').value = sessionDraft.manualMinutes ??
     Math.max(1,Math.min(1440,Math.round((Date.now()-sessionDraft.started)/60000)));
+  return rowsByExercise;
 }
 
 byId('sessionAddButton').onclick = () => {
@@ -1524,9 +1737,15 @@ byId('sessionForm').onsubmit = async event => {
         byId('sessionStatus').textContent = 'Pri odcvičených sériách skontroluj váhu, opakovania alebo čas v sekundách a RIR.';
         return;
       }
-      sets.push(timed ? {weight,mode:'time',duration:effort,rir} : {weight,reps:effort,rir});
+      const recorded = timed ? {weight,mode:'time',duration:effort,rir} : {weight,reps:effort,rir};
+      if (set.warmup) recorded.warmup = true;
+      sets.push(recorded);
     }
-    if (sets.length) result.push({name:exercise.name,exerciseId:exercise.exerciseId || null,sets,note:String(exercise.note || '').slice(0,500)});
+    if (sets.length) {
+      const entry = {name:exercise.name,exerciseId:exercise.exerciseId || null,sets,note:String(exercise.note || '').slice(0,500)};
+      if (sessionPartner(exercise)) entry.superset = exercise.superset;
+      result.push(entry);
+    }
   }
   if (!result.length) {
     byId('sessionStatus').textContent = 'Označ aspoň jednu odcvičenú sériu.';
