@@ -114,6 +114,10 @@ dialog::backdrop{background:#040706bd}
 .set-countdown-display{font-size:clamp(2rem,11vw,4rem);font-variant-numeric:tabular-nums;text-align:center;margin:14px 0}
 .rest-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#102a23;border:1px solid #335347;border-radius:12px;margin-bottom:12px}
 .rest-bar button{padding:9px}
+.rest-setting,.rest-bar #restHint{flex-basis:100%}
+.rest-setting{margin:0}
+.rest-setting input{display:block;width:min(100%,160px);margin-top:5px}
+.rest-actions{display:flex;gap:6px;flex-wrap:wrap}
 .exercise-note{margin-top:12px}
 .set-number{padding-bottom:10px;color:var(--muted)}
 #sessionStatus:not(:empty){margin-top:12px;color:#ffcf94}
@@ -299,9 +303,17 @@ dialog::backdrop{background:#040706bd}
     <h2 id="sessionTitle"></h2>
     <p class="session-hint">Zapíš váhu a počet opakovaní alebo čas v sekundách. Zaškrtni odcvičené série.</p>
     <div class="rest-bar">
-      <span>Prestávka <strong id="restDisplay">—</strong></span>
-      <button type="button" id="restStart">90 sekúnd</button>
-      <button type="button" id="restStop">Zastaviť</button>
+      <label class="rest-setting">Dĺžka ďalšej prestávky (s)
+        <input id="restSeconds" type="number" min="5" max="3600" step="1" placeholder="Automaticky" aria-describedby="restHint">
+      </label>
+      <small id="restHint">Zadaj 5 až 3 600 s. Pri prázdnom poli je prestávka 90 s, po odpočte série 60 s.</small>
+      <span>Prestávka <strong id="restDisplay" role="timer" aria-label="Zostávajúci čas prestávky">—</strong></span>
+      <div class="rest-actions">
+        <button type="button" id="restStart">Spustiť</button>
+        <button type="button" id="restShorter" aria-label="Skrátiť prestávku o 15 sekúnd" disabled>−15 s</button>
+        <button type="button" id="restLonger" aria-label="Predĺžiť prestávku o 15 sekúnd" disabled>+15 s</button>
+        <button type="button" id="restStop" disabled>Zastaviť</button>
+      </div>
     </div>
     <div id="sessionExercises"></div>
     <div class="session-exercise">
@@ -983,14 +995,26 @@ function playTimerEndSound() {
   }
 }
 
+const minRestSeconds = 5;
+const maxRestSeconds = 3600;
+
+function updateRestControls(remainingMs) {
+  byId('restShorter').disabled = sessionSaving || remainingMs <= minRestSeconds * 1000;
+  byId('restLonger').disabled = sessionSaving || remainingMs <= 0 || remainingMs >= maxRestSeconds * 1000;
+  byId('restStop').disabled = sessionSaving || remainingMs <= 0;
+}
+
 function updateRestTimer() {
-  if (!sessionDraft?.restUntil) {
+  const end = sessionDraft?.restUntil;
+  const remainingMs = end ? end - Date.now() : 0;
+  updateRestControls(remainingMs);
+  if (!end) {
     byId('restDisplay').textContent = '—';
     clearInterval(restInterval);
     restInterval = null;
     return;
   }
-  const remaining = Math.max(0,Math.ceil((sessionDraft.restUntil - Date.now()) / 1000));
+  const remaining = Math.max(0,Math.ceil(remainingMs / 1000));
   byId('restDisplay').textContent = remaining ? Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2,'0') : 'Hotovo';
   if (!remaining) {
     sessionDraft.restUntil = null;
@@ -1006,15 +1030,45 @@ function resumeRestTimer() {
   updateRestTimer();
   if (sessionDraft?.restUntil) restInterval = setInterval(updateRestTimer, 500);
 }
-function startRestTimer(seconds = 90) {
+function startRestTimer(defaultSeconds = 90) {
   enableTimerSound();
+  const seconds = sessionDraft.restSeconds ?? defaultSeconds;
   sessionDraft.restUntil = Date.now() + seconds * 1000;
   persistSessionDraft();
   resumeRestTimer();
+  return seconds;
 }
-byId('restStart').onclick = () => { if (sessionDraft) startRestTimer(); };
-byId('restStop').onclick = () => {
+
+function adjustRestTimer(deltaSeconds) {
+  if (!sessionDraft?.restUntil || sessionSaving) return;
+  const now = Date.now();
+  const remainingMs = sessionDraft.restUntil - now;
+  if (remainingMs > 0) {
+    const adjustedMs = remainingMs + deltaSeconds * 1000;
+    if (deltaSeconds > 0 && remainingMs < maxRestSeconds * 1000) {
+      sessionDraft.restUntil = now + Math.min(maxRestSeconds * 1000,adjustedMs);
+    } else if (deltaSeconds < 0 && remainingMs > minRestSeconds * 1000) {
+      sessionDraft.restUntil = now + Math.max(minRestSeconds * 1000,adjustedMs);
+    }
+    persistSessionDraft();
+  }
+  updateRestTimer();
+}
+
+byId('restSeconds').oninput = () => {
   if (!sessionDraft) return;
+  const input = byId('restSeconds');
+  if (!input.validity.valid) return;
+  sessionDraft.restSeconds = input.value === '' ? null : Number(input.value);
+  persistSessionDraft();
+};
+byId('restStart').onclick = () => {
+  if (sessionDraft && !sessionSaving && byId('restSeconds').reportValidity()) startRestTimer();
+};
+byId('restShorter').onclick = () => adjustRestTimer(-15);
+byId('restLonger').onclick = () => adjustRestTimer(15);
+byId('restStop').onclick = () => {
+  if (!sessionDraft || sessionSaving) return;
   sessionDraft.restUntil = null;
   persistSessionDraft();
   updateRestTimer();
@@ -1043,9 +1097,9 @@ function updateSetCountdown() {
     set.completed = true;
     checkbox.checked = true;
     startButton.disabled = true;
-    startRestTimer(60);
+    const restSeconds = startRestTimer(60);
     playTimerEndSound();
-    byId('sessionStatus').textContent = 'Séria odcvičená. Začala sa 60-sekundová prestávka.';
+    byId('sessionStatus').textContent = 'Séria odcvičená. Prestávka: ' + restSeconds + ' s.';
     return;
   }
   const display = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
@@ -1091,6 +1145,7 @@ byId('setCountdownDialog').addEventListener('cancel', event => {
 
 function renderSession() {
   byId('sessionTitle').textContent = sessionDraft.title;
+  byId('restSeconds').value = sessionDraft.restSeconds ?? '';
   const container = byId('sessionExercises');
   container.replaceChildren();
   sessionDraft.exercises.forEach((exercise, exerciseIndex) => {
@@ -1382,6 +1437,7 @@ byId('sessionForm').onsubmit = async event => {
   } finally {
     sessionSaving = false;
     controls.forEach((control,index) => { control.disabled = disabledBefore[index]; });
+    updateRestControls((sessionDraft?.restUntil ?? 0) - Date.now());
   }
 };
 
