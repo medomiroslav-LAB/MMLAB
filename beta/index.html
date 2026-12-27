@@ -44,6 +44,14 @@ button,input,select,textarea{font:inherit;color:inherit;padding:13px 15px;border
 input,select,textarea{width:100%;display:block;background:#101514}
 textarea{resize:vertical}
 .plan-content{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e6e1;margin:8px 0}
+.workout-detail{margin:0 0 16px}
+.workout-detail .session-exercise{margin:10px 0 0}
+.progress-chart h4{margin:14px 0 6px}
+.progress-bars{padding:0;margin:0;list-style:none}
+.progress-bars li{display:grid;grid-template-columns:6.5em minmax(0,1fr) 5em;gap:8px;align-items:center;font-size:.84rem;margin:5px 0}
+.progress-bars li span{height:9px;border-radius:8px;background:#253b34;overflow:hidden}
+.progress-bars li i{display:block;height:100%;background:#74dfb4}
+.progress-bars li b{text-align:right}
 .plan-card{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
 .split-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .split-fields input{margin-top:7px}
@@ -653,22 +661,7 @@ async function loadJournal() {
         item.append(remove);
       }
       byId('history').append(item);
-      if (Array.isArray(row.exercise_results) && row.exercise_results.length) {
-        const detail = document.createElement('details');
-        const summary = document.createElement('summary');
-        summary.textContent = 'Zobraziť série';
-        detail.append(summary);
-        for (const exercise of row.exercise_results) {
-          const line = document.createElement('p');
-          line.className = 'plan-content';
-          const sets = Array.isArray(exercise.sets) ? exercise.sets : [];
-          line.textContent = String(exercise.name || 'Cvik') + '\n' +
-            sets.map((set,index) => (index + 1) + '. séria · ' + formatTrainingSet(set)).join('\n') +
-            (exercise.note ? '\nPoznámka: ' + exercise.note : '');
-          detail.append(line);
-        }
-        byId('history').append(detail);
-      }
+      byId('history').append(workoutDetail(row,workouts));
     }
     if (!workouts.length) byId('history').textContent = 'Zatiaľ bez tréningov.';
     byId('journal').hidden = false;
@@ -896,6 +889,148 @@ function formatTrainingSet(set) {
     (set.rir == null ? '' : ' · RIR ' + set.rir);
 }
 
+function sameTrainingExercise(exercise, recorded) {
+  const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
+  if (exercise.exerciseId && recorded.exerciseId) return exercise.exerciseId === recorded.exerciseId;
+  return normalize(exercise.name) === normalize(recorded.name);
+}
+
+function validTrainingSets(sets) {
+  return (Array.isArray(sets) ? sets : []).filter(set =>
+    set && Number.isFinite(Number(set.weight)) && Number(set.weight) >= 0 &&
+    (set.mode === 'time'
+      ? Number.isInteger(Number(set.duration)) && Number(set.duration) > 0
+      : Number.isInteger(Number(set.reps)) && Number(set.reps) > 0)
+  );
+}
+
+const progressMetrics = [
+  {label:'Najvyššia váha', unit:'kg', mode:'reps', field:'weight'},
+  {label:'Najviac opakovaní v sérii', unit:'opak.', mode:'reps', field:'reps'},
+  {label:'Najdlhšia séria', unit:'s', mode:'time', field:'duration'}
+];
+
+function progressValue(sets, metric) {
+  const values = sets.filter(set => (set.mode === 'time' ? 'time' : 'reps') === metric.mode)
+    .map(set => Number(set[metric.field]));
+  return values.length ? Math.max(...values) : null;
+}
+
+function exerciseProgress(workouts, exercise) {
+  return workouts.flatMap(workout => {
+    const records = Array.isArray(workout.exercise_results) ? workout.exercise_results : [];
+    const sets = records.filter(record => record && sameTrainingExercise(exercise,record))
+      .flatMap(record => validTrainingSets(record.sets));
+    return sets.length ? [{id:workout.id, day:workout.day, sets}] : [];
+  });
+}
+
+function progressDate(day) {
+  return new Date(day + 'T12:00').toLocaleDateString('sk-SK');
+}
+
+function progressNumber(number) {
+  return number.toLocaleString('sk-SK',{maximumFractionDigits:2});
+}
+
+function exerciseProgressChart(progress) {
+  const chart = document.createElement('div');
+  chart.className = 'progress-chart';
+  for (const metric of progressMetrics) {
+    const points = progress.map(entry => ({day:entry.day, value:progressValue(entry.sets,metric)}))
+      .filter(point => point.value !== null).slice(0,12).reverse();
+    if (!points.length) continue;
+    const heading = document.createElement('h4');
+    heading.textContent = metric.label + ' (' + metric.unit + ')';
+    const bars = document.createElement('ol');
+    bars.className = 'progress-bars';
+    const max = Math.max(1,...points.map(point => point.value));
+    for (const point of points) {
+      const bar = document.createElement('li');
+      const date = document.createElement('time');
+      date.dateTime = point.day;
+      date.textContent = progressDate(point.day);
+      const track = document.createElement('span');
+      track.setAttribute('aria-hidden','true');
+      const fill = document.createElement('i');
+      fill.style.width = (point.value / max * 100) + '%';
+      track.append(fill);
+      const value = document.createElement('b');
+      value.textContent = progressNumber(point.value) + ' ' + metric.unit;
+      bar.append(date,track,value);
+      bars.append(bar);
+    }
+    chart.append(heading,bars);
+  }
+  return chart;
+}
+
+function workoutDetail(row, workouts) {
+  const detail = document.createElement('details');
+  detail.className = 'workout-detail';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Detail tréningu';
+  summary.setAttribute('aria-label','Detail tréningu ' + row.title + ' · ' + progressDate(row.day));
+  detail.append(summary);
+  detail.ontoggle = () => {
+    if (!detail.open || detail.children.length > 1) return;
+    const exercises = Array.isArray(row.exercise_results) ? row.exercise_results.filter(Boolean) : [];
+    if (!exercises.length) {
+      const empty = document.createElement('p');
+      empty.textContent = 'Tento záznam neobsahuje uložené cviky.';
+      detail.append(empty);
+      return;
+    }
+    for (const exercise of exercises) {
+      const section = document.createElement('section');
+      section.className = 'session-exercise';
+      const heading = document.createElement('h3');
+      heading.textContent = exercise.name || 'Cvik';
+      const sets = validTrainingSets(exercise.sets);
+      const lines = document.createElement('p');
+      lines.className = 'plan-content';
+      lines.textContent = (sets.length ? sets.map((set,index) =>
+        (index + 1) + '. séria · ' + formatTrainingSet(set)).join('\n') : 'Bez zaznamenaných sérií.') +
+        (exercise.note ? '\nPoznámka: ' + exercise.note : '');
+      section.append(heading,lines);
+      if (sets.length) {
+        const progress = exerciseProgress(workouts,exercise);
+        const position = progress.findIndex(entry => entry.id === row.id);
+        const earlier = position < 0 ? [] : progress.slice(position + 1);
+        const comparison = document.createElement('p');
+        comparison.className = 'plan-content';
+        const changes = progressMetrics.flatMap(metric => {
+          const current = progressValue(sets,metric);
+          if (current === null) return [];
+          const previous = earlier.find(entry => progressValue(entry.sets,metric) !== null);
+          if (!previous) return [];
+          const before = progressValue(previous.sets,metric);
+          const change = Number((current - before).toFixed(2));
+          const sign = change > 0 ? '+' : '';
+          return [metric.label + ' · ' + progressNumber(before) + ' → ' + progressNumber(current) +
+            ' ' + metric.unit + ' (' + sign + progressNumber(change) + ' ' + metric.unit +
+            ', predtým ' + progressDate(previous.day) + ')'];
+        });
+        comparison.textContent = changes.length ? 'Oproti predošlému výkonu\n' + changes.join('\n') : 'Prvý záznam na porovnanie.';
+        const graph = document.createElement('details');
+        const graphTitle = document.createElement('summary');
+        graphTitle.textContent = 'Graf vývoja';
+        graphTitle.setAttribute('aria-label','Graf vývoja · ' + heading.textContent);
+        graph.append(graphTitle);
+        graph.ontoggle = () => {
+          if (!graph.open || graph.children.length > 1) return;
+          const caption = document.createElement('p');
+          caption.textContent = 'Až 12 posledných výkonov pre každý ukazovateľ.';
+          graph.append(caption,exerciseProgressChart(progress));
+        };
+        section.append(comparison,graph);
+      }
+      detail.append(section);
+    }
+  };
+  return detail;
+}
+
 function beginSession(plan) {
   const existing = readSessionDraft(currentUser.id);
   if (existing && !confirm('Už máš rozpísaný tréning. Nahradiť ho novým?')) return;
@@ -931,24 +1066,14 @@ function beginSession(plan) {
 
 function findExerciseHistory(workouts, exercise) {
   if (!Array.isArray(workouts)) return null;
-  const normalize = value => String(value || '').normalize('NFC').trim().replace(/\s+/g,' ').toLocaleLowerCase('sk');
   let latest = null;
   let best = null;
   let longest = null;
   for (const workout of workouts) {
     if (!Array.isArray(workout.exercise_results)) continue;
     for (const recorded of workout.exercise_results) {
-      if (!recorded || !Array.isArray(recorded.sets)) continue;
-      const match = exercise.exerciseId && recorded.exerciseId
-        ? exercise.exerciseId === recorded.exerciseId
-        : normalize(exercise.name) === normalize(recorded.name);
-      if (!match) continue;
-      const valid = recorded.sets.filter(set =>
-        set && Number.isFinite(Number(set.weight)) && Number(set.weight) >= 0 &&
-        (set.mode === 'time'
-          ? Number.isInteger(Number(set.duration)) && Number(set.duration) > 0
-          : Number.isInteger(Number(set.reps)) && Number(set.reps) > 0)
-      );
+      if (!recorded || !sameTrainingExercise(exercise,recorded)) continue;
+      const valid = validTrainingSets(recorded.sets);
       if (!valid.length) continue;
       if (!latest) latest = {day:workout.day,sets:valid,note:recorded.note};
       for (const set of valid) {
