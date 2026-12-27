@@ -952,6 +952,37 @@ function findExerciseHistory(workouts, exercise) {
   return latest ? {latest,best,longest} : null;
 }
 
+let timerAudio = null;
+
+function enableTimerSound() {
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    timerAudio ??= new AudioContext();
+    if (timerAudio.state !== 'running') timerAudio.resume().catch(() => {});
+  } catch {
+    // The timer still works when the browser does not allow sound.
+  }
+}
+
+function playTimerEndSound() {
+  if (timerAudio?.state !== 'running') return;
+  const start = timerAudio.currentTime;
+  for (const [offset, frequency] of [[0, 980], [0.22, 1225]]) {
+    const time = start + offset;
+    const tone = timerAudio.createOscillator();
+    const volume = timerAudio.createGain();
+    tone.frequency.setValueAtTime(frequency, time);
+    volume.gain.setValueAtTime(0.28, time);
+    volume.gain.exponentialRampToValueAtTime(0.001, time + 0.35);
+    tone.connect(volume);
+    volume.connect(timerAudio.destination);
+    tone.onended = () => { tone.disconnect(); volume.disconnect(); };
+    tone.start(time);
+    tone.stop(time + 0.35);
+  }
+}
+
 function updateRestTimer() {
   if (!sessionDraft?.restUntil) {
     byId('restDisplay').textContent = '—';
@@ -966,6 +997,7 @@ function updateRestTimer() {
     persistSessionDraft();
     clearInterval(restInterval);
     restInterval = null;
+    playTimerEndSound();
   }
 }
 function resumeRestTimer() {
@@ -975,6 +1007,7 @@ function resumeRestTimer() {
   if (sessionDraft?.restUntil) restInterval = setInterval(updateRestTimer, 500);
 }
 function startRestTimer(seconds = 90) {
+  enableTimerSound();
   sessionDraft.restUntil = Date.now() + seconds * 1000;
   persistSessionDraft();
   resumeRestTimer();
@@ -1011,6 +1044,7 @@ function updateSetCountdown() {
     checkbox.checked = true;
     startButton.disabled = true;
     startRestTimer(60);
+    playTimerEndSound();
     byId('sessionStatus').textContent = 'Séria odcvičená. Začala sa 60-sekundová prestávka.';
     return;
   }
@@ -1024,6 +1058,7 @@ function startSetCountdown(exercise, set, setIndex, checkbox, startButton, durat
   const valid = durationInput.reportValidity();
   durationInput.required = false;
   if (!valid) return;
+  enableTimerSound();
   const seconds = Number(durationInput.value);
   setCountdown = {draft:sessionDraft,set,checkbox,startButton,endsAt:Date.now() + seconds * 1000,pausedMs:null};
   byId('sessionStatus').textContent = '';
@@ -1035,6 +1070,7 @@ function startSetCountdown(exercise, set, setIndex, checkbox, startButton, durat
 }
 
 byId('setCountdownPause').onclick = () => {
+  enableTimerSound();
   updateSetCountdown();
   if (!setCountdown) return;
   if (setCountdown.pausedMs === null) {
@@ -1272,6 +1308,7 @@ byId('sessionMinutes').oninput = () => {
 byId('resumeSession').onclick = () => {
   sessionDraft = readSessionDraft(currentUser.id);
   if (!sessionDraft) return;
+  enableTimerSound();
   renderSession();
   byId('sessionDialog').showModal();
   resumeRestTimer();
