@@ -110,6 +110,8 @@ dialog::backdrop{background:#040706bd}
 .set-row .set-rir{grid-column:2 / 4}
 .set-row .set-check{grid-column:4;grid-row:1}
 .set-row .set-mode{grid-column:2 / -1;justify-self:start;padding:7px 10px;font-size:12px}
+.set-row .set-countdown-start{grid-column:2 / -1;justify-self:start}
+.set-countdown-display{font-size:clamp(2rem,11vw,4rem);font-variant-numeric:tabular-nums;text-align:center;margin:14px 0}
 .rest-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;background:#102a23;border:1px solid #335347;border-radius:12px;margin-bottom:12px}
 .rest-bar button{padding:9px}
 .exercise-note{margin-top:12px}
@@ -316,6 +318,15 @@ dialog::backdrop{background:#040706bd}
     </div>
   </form>
 </dialog>
+<dialog id="setCountdownDialog" aria-labelledby="setCountdownTitle">
+  <h2 id="setCountdownTitle">Odpočet série</h2>
+  <p id="setCountdownLabel"></p>
+  <p class="set-countdown-display" id="setCountdownDisplay" role="timer" aria-label="Zostávajúci čas"></p>
+  <div class="exercise-controls">
+    <button type="button" id="setCountdownPause">Pozastaviť</button>
+    <button type="button" id="setCountdownCancel">Zrušiť odpočet</button>
+  </div>
+</dialog>
 <script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}];
 'use strict';
 const byId = id => document.getElementById(id);
@@ -448,6 +459,7 @@ function clearJournal() {
 }
 
 function showLogin(message = '') {
+  stopSetCountdown();
   clearInterval(restInterval);
   restInterval = null;
   sessionDraft = null;
@@ -962,8 +974,8 @@ function resumeRestTimer() {
   updateRestTimer();
   if (sessionDraft?.restUntil) restInterval = setInterval(updateRestTimer, 500);
 }
-function startRestTimer() {
-  sessionDraft.restUntil = Date.now() + 90000;
+function startRestTimer(seconds = 90) {
+  sessionDraft.restUntil = Date.now() + seconds * 1000;
   persistSessionDraft();
   resumeRestTimer();
 }
@@ -974,6 +986,72 @@ byId('restStop').onclick = () => {
   persistSessionDraft();
   updateRestTimer();
 };
+
+let setCountdown = null;
+let setCountdownInterval = null;
+
+function stopSetCountdown() {
+  clearInterval(setCountdownInterval);
+  setCountdownInterval = null;
+  setCountdown = null;
+  if (byId('setCountdownDialog').open) byId('setCountdownDialog').close();
+}
+
+function updateSetCountdown() {
+  if (!setCountdown) return;
+  const {draft, set, checkbox, startButton, endsAt, pausedMs} = setCountdown;
+  if (sessionDraft !== draft || !byId('sessionDialog').open || !byId('setCountdownDialog').open) {
+    stopSetCountdown();
+    return;
+  }
+  const seconds = Math.max(0, Math.ceil((pausedMs ?? (endsAt - Date.now())) / 1000));
+  if (seconds === 0) {
+    stopSetCountdown();
+    set.completed = true;
+    checkbox.checked = true;
+    startButton.disabled = true;
+    startRestTimer(60);
+    byId('sessionStatus').textContent = 'Séria odcvičená. Začala sa 60-sekundová prestávka.';
+    return;
+  }
+  const display = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2,'0');
+  if (byId('setCountdownDisplay').textContent !== display) byId('setCountdownDisplay').textContent = display;
+}
+
+function startSetCountdown(exercise, set, setIndex, checkbox, startButton, durationInput) {
+  if (!sessionDraft || sessionSaving || setCountdown || set.completed || set.mode !== 'time') return;
+  durationInput.required = true;
+  const valid = durationInput.reportValidity();
+  durationInput.required = false;
+  if (!valid) return;
+  const seconds = Number(durationInput.value);
+  setCountdown = {draft:sessionDraft,set,checkbox,startButton,endsAt:Date.now() + seconds * 1000,pausedMs:null};
+  byId('sessionStatus').textContent = '';
+  byId('setCountdownLabel').textContent = exercise.name + ' · séria ' + (setIndex + 1);
+  byId('setCountdownPause').textContent = 'Pozastaviť';
+  byId('setCountdownDialog').showModal();
+  updateSetCountdown();
+  setCountdownInterval = setInterval(updateSetCountdown,250);
+}
+
+byId('setCountdownPause').onclick = () => {
+  updateSetCountdown();
+  if (!setCountdown) return;
+  if (setCountdown.pausedMs === null) {
+    setCountdown.pausedMs = setCountdown.endsAt - Date.now();
+    byId('setCountdownPause').textContent = 'Pokračovať';
+  } else {
+    setCountdown.endsAt = Date.now() + setCountdown.pausedMs;
+    setCountdown.pausedMs = null;
+    byId('setCountdownPause').textContent = 'Pozastaviť';
+  }
+  updateSetCountdown();
+};
+byId('setCountdownCancel').onclick = stopSetCountdown;
+byId('setCountdownDialog').addEventListener('cancel', event => {
+  event.preventDefault();
+  stopSetCountdown();
+});
 
 function renderSession() {
   byId('sessionTitle').textContent = sessionDraft.title;
@@ -1072,6 +1150,7 @@ function renderSession() {
       number.textContent = String(setIndex + 1) + '.';
       row.append(number);
       const timed = set.mode === 'time';
+      let durationInput;
       const effort = timed ? ['duration','Trvanie (s)',86400] : ['reps','Opakovania',10000];
       for (const [field,caption,max] of [['weight','Váha (kg)',2000],effort,['rir','RIR (voliteľné)',10]]) {
         const label = document.createElement('label');
@@ -1083,6 +1162,7 @@ function renderSession() {
         input.max = String(max);
         input.step = field === 'weight' ? 'any' : '1';
         input.value = set[field] ?? '';
+        if (field === 'duration') durationInput = input;
         input.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ', ' + caption);
         input.oninput = () => { set[field] = input.value; persistSessionDraft(); };
         label.append(input);
@@ -1112,6 +1192,21 @@ function renderSession() {
         container.children[exerciseIndex].querySelectorAll('.set-mode')[setIndex]?.focus();
       };
       row.append(modeButton);
+      if (timed) {
+        const start = document.createElement('button');
+        start.type = 'button';
+        start.className = 'set-countdown-start';
+        start.textContent = 'Spustiť odpočet';
+        start.disabled = set.completed;
+        start.setAttribute('aria-label', exercise.name + ', séria ' + (setIndex + 1) + ' · Spustiť odpočet');
+        const markCompleted = done.onchange;
+        done.onchange = () => {
+          markCompleted();
+          start.disabled = done.checked;
+        };
+        start.onclick = () => startSetCountdown(exercise,set,setIndex,done,start,durationInput);
+        row.append(start);
+      }
       card.append(row);
     });
     const actions = document.createElement('div');
@@ -1186,6 +1281,8 @@ byId('sessionCancel').onclick = () => {
   byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
 };
 byId('sessionDialog').addEventListener('close', () => {
+  if (byId('sessionDialog').open) return;
+  stopSetCountdown();
   clearInterval(restInterval);
   restInterval = null;
   if (currentUser) byId('resumeSession').hidden = !readSessionDraft(currentUser.id);
@@ -1195,7 +1292,7 @@ byId('sessionDialog').addEventListener('cancel', event => {
 });
 byId('sessionForm').onsubmit = async event => {
   event.preventDefault();
-  if (sessionSaving || !currentUser || sessionDraft?.owner !== currentUser.id) return;
+  if (sessionSaving || setCountdown || !currentUser || sessionDraft?.owner !== currentUser.id) return;
   const result = [];
   for (const exercise of sessionDraft.exercises) {
     const sets = [];
