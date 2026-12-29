@@ -55,7 +55,7 @@ textarea{resize:vertical}
 .plan-card{border-top:1px solid var(--edge);margin-top:16px;padding-top:16px}
 .split-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .split-fields input{margin-top:7px}
-.split-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid var(--edge)}
+.split-row{padding:10px 0;border-bottom:1px solid var(--edge)}
 .split-row span{overflow-wrap:anywhere;min-width:0}
 .split-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 button{cursor:pointer;background:transparent;font-weight:650;font-size:15px}
@@ -219,6 +219,7 @@ dialog::backdrop{background:#040706bd}
       <details class="catalog" id="splitSection">
         <summary>Moje tréningové splity</summary>
         <form id="splitForm">
+          <p id="splitEditLabel" hidden></p>
           <label for="splitName">Názov splitu</label>
           <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
           <label for="splitExercise">Cvik</label>
@@ -237,8 +238,10 @@ dialog::backdrop{background:#040706bd}
           </div>
           <label id="splitPartnerFields" hidden>Opakovania alebo čas druhého cviku<input id="splitPartnerTarget" type="text" maxlength="30" value="8–12"></label>
           <button type="button" id="addSplitExercise">Pridať cvik</button>
+          <button type="button" id="cancelSplitBlock" hidden>Zrušiť úpravu cviku</button>
           <div id="splitDraft"></div>
-          <button class="primary password-submit">Uložiť split</button>
+          <button id="splitSave" class="primary password-submit">Uložiť split</button>
+          <button type="button" id="cancelSplitEdit" hidden>Zatvoriť editor splitu</button>
         </form>
         <div id="splitStatus" role="status"></div>
         <div id="splitList"></div>
@@ -389,6 +392,9 @@ let planRequestId = null;
 let splitRevision = 0;
 let splitDraft = [];
 let splitRequestId = null;
+let editingSplit = null;
+let editingSplitBlock = null;
+let splitSaving = false;
 let sessionDraft = null;
 let sessionSaving = false;
 let restInterval = null;
@@ -455,9 +461,9 @@ async function api(path, body, method) {
   if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
   const options = {headers, cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'};
   if (method) options.method = method;
-  if (method === 'DELETE') headers.Prefer = 'return=representation';
+  if (method === 'DELETE' || method === 'PATCH') headers.Prefer = 'return=representation';
   if (body) {
-    options.method = 'POST';
+    options.method = method || 'POST';
     headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }
@@ -517,11 +523,7 @@ function showLogin(message = '') {
   byId('sessionDialog').close();
   byId('sessionExercises').replaceChildren();
   splitRevision++;
-  splitDraft = [];
-  splitRequestId = null;
-  byId('splitForm').reset();
-  byId('splitPartnerFields').hidden = true;
-  byId('splitDraft').replaceChildren();
+  resetSplitEditor();
   byId('splitList').replaceChildren();
   byId('splitStatus').textContent = '';
   byId('splitSection').open = false;
@@ -755,39 +757,136 @@ byId('useSplitTemplate').onclick = () => {
     beginSession({title:template.name,exercise_items:items});
     return;
   }
-  if (splitDraft.length && !confirm('Nahradiť rozpísaný split touto šablónou?')) return;
-  splitDraft = items;
+  openSplitEditor({name:template.name,exercises:items},'template');
+};
+
+function resetSplitBlockEditor() {
+  editingSplitBlock = null;
+  for (const id of ['splitExercise','splitTechnique','splitPartner','splitSets','splitReps','splitPartnerTarget']) {
+    const field = byId(id);
+    field.value = field.options ? field.options[0]?.value || '' : field.defaultValue;
+  }
+  byId('splitPartnerFields').hidden = true;
+  byId('addSplitExercise').textContent = 'Pridať cvik';
+  byId('cancelSplitBlock').hidden = true;
+}
+
+function resetSplitEditor() {
+  splitDraft = [];
   splitRequestId = null;
-  byId('splitName').value = template.name;
+  editingSplit = null;
+  byId('splitForm').reset();
+  resetSplitBlockEditor();
+  byId('splitEditLabel').hidden = true;
+  byId('cancelSplitEdit').hidden = true;
+  byId('splitSave').textContent = 'Uložiť split';
+  renderSplitDraft();
+}
+
+function openSplitEditor(split,mode) {
+  if (splitSaving) return;
+  if ((splitDraft.length || byId('splitName').value.trim()) &&
+      !confirm('Zatvoriť rozpísaný split bez uloženia a otvoriť vybraný split?')) return;
+  resetSplitEditor();
+  editingSplit = mode === 'edit' ? {id:split.id,version:split.edit_version} : null;
+  splitDraft = split.exercises.map(item => ({...item}));
+  byId('splitName').value = mode === 'copy' ? split.name.slice(0,72) + ' – kópia' : split.name;
+  const label = byId('splitEditLabel');
+  label.hidden = false;
+  label.textContent = mode === 'edit' ? 'Upravuješ uložený split' : mode === 'copy' ? 'Vytváraš samostatnú kópiu splitu' : 'Upravuješ šablónu';
+  byId('splitSave').textContent = mode === 'edit' ? 'Uložiť zmeny splitu' : mode === 'copy' ? 'Uložiť kópiu' : 'Uložiť split';
+  byId('cancelSplitEdit').hidden = false;
   byId('splitSection').open = true;
   byId('splitStatus').textContent = '';
   renderSplitDraft();
   byId('splitName').focus();
-};
+}
+
+function splitBlocks(items) {
+  const blocks = [];
+  for (let index = 0; index < items.length;) {
+    const first = items[index];
+    const paired = first.superset && first.superset === items[index + 1]?.superset;
+    const size = paired ? 2 : 1;
+    blocks.push({index,size,items:items.slice(index,index + size)});
+    index += size;
+  }
+  return blocks;
+}
+
+function moveSplitBlock(items, block, neighbor) {
+  const moved = items.splice(block.index,block.size);
+  const destination = neighbor.index < block.index ? neighbor.index : block.index + neighbor.size;
+  items.splice(destination,0,...moved);
+}
 
 function renderSplitDraft() {
   const list = byId('splitDraft');
   list.replaceChildren();
-  splitDraft.forEach((exercise, index) => {
+  const blocks = splitBlocks(splitDraft);
+  blocks.forEach((block,index) => {
     const row = document.createElement('div');
     row.className = 'split-row';
     const name = document.createElement('span');
-    name.textContent = splitItemLine(exercise);
-    const remove = document.createElement('button');
-    remove.type = 'button';
-    remove.textContent = 'Odobrať';
-    remove.setAttribute('aria-label', 'Odobrať ' + exercise.name);
-    remove.onclick = () => {
-      splitDraft = exercise.superset
-        ? splitDraft.filter(item => item.superset !== exercise.superset)
-        : splitDraft.filter((item,itemIndex) => itemIndex !== index);
+    name.className = 'plan-content';
+    name.textContent = block.items.map(splitItemLine).join('\n');
+    const actions = document.createElement('div');
+    actions.className = 'exercise-controls';
+    const caption = block.items.map(item => item.name).join(' + ');
+    const control = (label, action, disabled = false) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.setAttribute('aria-label', label + ' ' + caption);
+      button.disabled = !!editingSplitBlock || disabled;
+      button.onclick = action;
+      actions.append(button);
+    };
+    const move = direction => {
+      moveSplitBlock(splitDraft,block,blocks[index + direction]);
       splitRequestId = null;
       renderSplitDraft();
+      list.children[index + direction]?.querySelectorAll('button')[direction < 0 ? 0 : 1]?.focus();
     };
-    row.append(name, remove);
+    control('Posunúť vyššie', () => move(-1), index === 0);
+    control('Posunúť nižšie', () => move(1), index === blocks.length - 1);
+    control('Upraviť cvik', () => editSplitBlock(block));
+    control('Odobrať', () => {
+      splitDraft.splice(block.index,block.size);
+      splitRequestId = null;
+      renderSplitDraft();
+    });
+    row.append(name,actions);
     list.append(row);
   });
 }
+
+function editSplitBlock(block) {
+  const [first,partner] = block.items;
+  if (splitSaving) return;
+  editingSplitBlock = block;
+  byId('splitExercise').value = first.id;
+  byId('splitTechnique').value = advancedTechnique(first.technique) || 'standard';
+  byId('splitPartner').value = partner?.id || '';
+  byId('splitPartnerFields').hidden = !partner;
+  byId('splitSets').value = first.sets;
+  byId('splitReps').value = first.reps;
+  byId('splitPartnerTarget').value = partner?.reps || '8–12';
+  byId('addSplitExercise').textContent = 'Potvrdiť úpravu cviku';
+  byId('cancelSplitBlock').hidden = false;
+  renderSplitDraft();
+  byId('splitExercise').focus();
+}
+
+byId('cancelSplitBlock').onclick = () => {
+  resetSplitBlockEditor();
+  renderSplitDraft();
+};
+byId('cancelSplitEdit').onclick = () => {
+  if (splitSaving || !confirm('Zatvoriť editor bez uloženia zmien?')) return;
+  resetSplitEditor();
+  byId('splitStatus').textContent = '';
+};
 
 byId('addSplitExercise').onclick = () => {
   const selected = exercisesCatalog.find(item => item.id === byId('splitExercise').value);
@@ -808,13 +907,21 @@ byId('addSplitExercise').onclick = () => {
     byId('splitStatus').textContent = 'Dropset a rest-pause použi pri sériách na opakovania.';
     return;
   }
-  if (splitDraft.length + (partner ? 2 : 1) > 40) {
+  if (splitDraft.length - (editingSplitBlock?.size || 0) + (partner ? 2 : 1) > 40) {
     byId('splitStatus').textContent = 'Split môže obsahovať najviac 40 cvikov.';
     return;
   }
-  const superset = partner ? crypto.randomUUID() : null;
-  splitDraft.push({ id:selected.id, name:selected.name, sets, reps, superset, technique });
-  if (partner) splitDraft.push({id:partner.id,name:partner.name,sets,reps:partnerTarget,superset});
+  const superset = partner ? editingSplitBlock?.items[0].superset || crypto.randomUUID() : null;
+  const items = [{id:selected.id,name:selected.name,sets,reps,superset,technique}];
+  if (partner) {
+    const previous = editingSplitBlock?.items[1];
+    items.push({id:partner.id,name:partner.name,sets,reps:partnerTarget,superset,
+      technique: previous?.id === partner.id ? advancedTechnique(previous.technique) : null});
+  }
+  if (editingSplitBlock) {
+    splitDraft.splice(editingSplitBlock.index,editingSplitBlock.size,...items);
+    resetSplitBlockEditor();
+  } else splitDraft.push(...items);
   splitRequestId = null;
   byId('splitStatus').textContent = '';
   renderSplitDraft();
@@ -826,40 +933,67 @@ byId('splitPartner').onchange = () => {
 };
 byId('splitForm').onsubmit = async event => {
   event.preventDefault();
+  if (splitSaving || currentUser?.role !== 'coach') return;
   const user = currentUser;
   const name = byId('splitName').value.trim();
-  const button = byId('splitForm').querySelector('button[type="submit"]') ||
-    byId('splitForm').querySelector('button.primary');
+  if (editingSplitBlock) {
+    byId('splitStatus').textContent = 'Najprv potvrď alebo zruš rozpracovanú úpravu cviku.';
+    return;
+  }
   if (!name || !splitDraft.length) {
     byId('splitStatus').textContent = 'Vyplň názov a pridaj aspoň jeden cvik.';
     return;
   }
   if (!splitRequestId) splitRequestId = crypto.randomUUID();
-  button.disabled = true;
-  const draftVersion = JSON.stringify([name,splitDraft]);
+  splitSaving = true;
+  const edit = editingSplit;
+  const version = splitRequestId;
+  const id = edit?.id ?? version;
+  const endpoint = '/rest/v1/mm2_splits?id=eq.' + encodeURIComponent(id);
+  const data = {name,exercises:splitDraft,edit_version:version};
+  const controls = Array.from(byId('splitForm').querySelectorAll('input,select,button'));
+  const wasDisabled = controls.map(control => control.disabled);
+  controls.forEach(control => { control.disabled = true; });
   byId('splitStatus').textContent = 'Ukladám split…';
   try {
-    await api('/rest/v1/mm2_splits', {id:splitRequestId,name,exercises:splitDraft});
-    if (currentUser !== user) return;
-    if (draftVersion === JSON.stringify([byId('splitName').value.trim(),splitDraft])) {
-      byId('splitForm').reset();
-      byId('splitPartnerFields').hidden = true;
-      splitDraft = [];
-      splitRequestId = null;
-      renderSplitDraft();
+    try {
+      if (edit) {
+        const filter = edit.version ? 'eq.' + encodeURIComponent(edit.version) : 'is.null';
+        const rows = await api(endpoint + '&edit_version=' + filter + '&select=id',data,'PATCH');
+        if (!rows.length) throw Error('Split update was not applied');
+      } else {
+        await api('/rest/v1/mm2_splits',{id,...data});
+      }
+    } catch (error) {
+      if (currentUser !== user) return;
+      const current = (await api(endpoint + '&select=edit_version'))[0];
+      if (current?.edit_version !== version) {
+        if (edit && current && current.edit_version !== edit.version) {
+          await loadSplits();
+          if (currentUser !== user) return;
+          byId('splitStatus').textContent = 'Split sa medzičasom zmenil. Rozpísané zmeny ešte vidíš v editore. Na ďalšiu úpravu otvor aktuálnu verziu zo zoznamu.';
+          return;
+        }
+        throw error;
+      }
     }
+    if (currentUser !== user) return;
+    resetSplitEditor();
     await loadSplits();
-    if (currentUser === user) byId('splitStatus').textContent = 'Split je uložený.';
+    if (currentUser === user) byId('splitStatus').textContent = edit ? 'Zmeny splitu sú uložené.' : 'Split je uložený.';
   } catch {
     if (currentUser === user) byId('splitStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj zoznam splitov.';
-  } finally { button.disabled = false; }
+  } finally {
+    splitSaving = false;
+    controls.forEach((control,index) => { control.disabled = wasDisabled[index]; });
+  }
 };
 
 async function loadSplits() {
   const version = ++splitRevision;
   const user = currentUser;
   try {
-    const splits = await api('/rest/v1/mm2_splits?select=id,name,exercises&order=created_at.desc');
+    const splits = await api('/rest/v1/mm2_splits?select=id,name,exercises,edit_version&order=created_at.desc');
     if (version !== splitRevision || user !== currentUser) return;
     const list = byId('splitList');
     list.replaceChildren();
@@ -878,6 +1012,16 @@ async function loadSplits() {
       lines.className = 'plan-content';
       const formatted = split.exercises.map(splitItemLine).join('\n');
       lines.textContent = formatted;
+      const actions = document.createElement('div');
+      actions.className = 'exercise-controls';
+      for (const [mode,label] of [['edit','Upraviť split'],['copy','Kopírovať split']]) {
+        const control = document.createElement('button');
+        control.type = 'button';
+        control.textContent = label;
+        control.setAttribute('aria-label',label + ' ' + split.name);
+        control.onclick = () => openSplitEditor(split,mode);
+        actions.append(control);
+      }
       const send = document.createElement('button');
       send.type = 'button';
       send.className = 'primary';
@@ -885,6 +1029,11 @@ async function loadSplits() {
       let requestId = null;
       let target = null;
       send.onclick = async () => {
+        if (splitSaving) return;
+        if (editingSplit?.id === split.id) {
+          byId('splitStatus').textContent = 'Pred odoslaním ulož zmeny splitu alebo zatvor editor.';
+          return;
+        }
         const clientId = byId('clients').value;
         const clientName = byId('clients').selectedOptions[0]?.text || '';
         if (!clientId) {
@@ -911,7 +1060,8 @@ async function loadSplits() {
           }
         } finally { send.disabled = false; }
       };
-      card.append(title,lines,send);
+      actions.append(send);
+      card.append(title,lines,actions);
       list.append(card);
     }
   } catch (error) {
