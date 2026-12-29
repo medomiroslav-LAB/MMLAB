@@ -44,6 +44,8 @@ button,input,select,textarea{font:inherit;color:inherit;padding:13px 15px;border
 input,select,textarea{width:100%;display:block;background:#101514}
 textarea{resize:vertical}
 .plan-content{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e6e1;margin:8px 0}
+.plan-state{color:#addfc9;margin:6px 0;font-weight:650}
+.plan-card button{margin:4px 6px 4px 0}
 .workout-detail{margin:0 0 16px}
 .workout-detail .session-exercise{margin:10px 0 0}
 .progress-chart h4{margin:14px 0 6px}
@@ -222,6 +224,9 @@ dialog::backdrop{background:#040706bd}
           <p id="splitEditLabel" hidden></p>
           <label for="splitName">Názov splitu</label>
           <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
+          <label id="sentSplitDayField" hidden>Dátum tréningu
+            <input id="sentSplitDay" type="date">
+          </label>
           <label for="splitExercise">Cvik</label>
           <select id="splitExercise"></select>
           <label for="splitTechnique">Technika prvého cviku</label>
@@ -244,6 +249,8 @@ dialog::backdrop{background:#040706bd}
           <button type="button" id="cancelSplitEdit" hidden>Zatvoriť editor splitu</button>
         </form>
         <div id="splitStatus" role="status"></div>
+        <label for="splitSendDay">Dátum tréningu pri odoslaní (voliteľné)</label>
+        <input id="splitSendDay" type="date">
         <div id="splitList"></div>
       </details>
       <section id="registrations">
@@ -287,13 +294,18 @@ dialog::backdrop{background:#040706bd}
       <div class="heading"><h2 id="plansHeading">Tréningové plány</h2></div>
       <button id="resumeSession" class="secondary" type="button" hidden>Pokračovať v rozpísanom tréningu</button>
       <form id="planForm" hidden>
+        <p id="planEditLabel" hidden>Upravuješ odoslaný plán</p>
         <label for="planTitle">Názov plánu</label>
         <input id="planTitle" name="title" maxlength="80" required placeholder="Napríklad Tréning A">
+        <label for="planDay">Dátum tréningu (voliteľné)</label>
+        <input id="planDay" type="date">
         <label for="planExercises">Cviky, série a opakovania</label>
         <textarea id="planExercises" name="exercises" maxlength="4000" required rows="5" placeholder="Napríklad&#10;Drep – 3 série × 8 opakovaní&#10;Príťahy – 3 série × 10 opakovaní"></textarea>
-        <button class="primary password-submit">Uložiť plán klientovi</button>
+        <button id="planSave" class="primary password-submit">Uložiť plán klientovi</button>
+        <button id="cancelPlanEdit" type="button" hidden>Zrušiť úpravu plánu</button>
       </form>
       <div id="plansStatus" role="status"></div>
+      <p id="planCompletionSummary" hidden></p>
       <div id="plansList"></div>
     </section>
     <details id="exerciseCatalog" class="catalog">
@@ -389,6 +401,9 @@ let revision = 0;
 let dayToday;
 let plansRevision = 0;
 let planRequestId = null;
+let editingTextPlan = null;
+let editingSentSplit = null;
+let planSaving = false;
 let splitRevision = 0;
 let splitDraft = [];
 let splitRequestId = null;
@@ -531,9 +546,9 @@ function showLogin(message = '') {
   byId('splitTemplate').value = '';
   renderSplitTemplate();
   plansRevision++;
-  planRequestId = null;
   byId('plans').hidden = true;
-  byId('planForm').reset();
+  resetPlanEditor();
+  byId('splitSendDay').value = '';
   byId('plansList').replaceChildren();
   byId('plansStatus').textContent = '';
   passwordRevision++;
@@ -596,7 +611,7 @@ function showLogin(message = '') {
 function showAccount(user) {
   plansRevision++;
   byId('plans').hidden = true;
-  byId('planForm').reset();
+  resetPlanEditor();
   byId('plansList').replaceChildren();
   clearJournal();
   currentUser = user;
@@ -691,7 +706,7 @@ async function loadJournal() {
           try {
             const deleted = await api('/rest/v1/mm2_workouts?id=eq.' + encodeURIComponent(row.id), null, 'DELETE');
             if (!deleted?.length) throw new Error('Záznam sa nepodarilo odstrániť. Obnov údaje.');
-            await loadJournal();
+            await Promise.all([loadJournal(),loadPlans()]);
           } catch (error) {
             byId('notice').textContent = error.message;
             remove.disabled = false;
@@ -700,7 +715,9 @@ async function loadJournal() {
         item.append(remove);
       }
       byId('history').append(item);
-      byId('history').append(workoutDetail(row,workouts));
+      const detail = workoutDetail(row,workouts);
+      detail.id = 'workout-detail-' + row.id;
+      byId('history').append(detail);
     }
     if (!workouts.length) byId('history').textContent = 'Zatiaľ bez tréningov.';
     renderPersonalRecords(workouts);
@@ -711,8 +728,9 @@ async function loadJournal() {
 }
 
 byId('clients').onchange = () => {
-  byId('planForm').reset();
-  planRequestId = null;
+  resetPlanEditor();
+  if (editingSentSplit) resetSplitEditor();
+  byId('splitSendDay').value = '';
   loadJournal();
   loadPlans();
 };
@@ -733,6 +751,10 @@ function splitItemLine(item) {
   const labels = [item.superset ? 'Superséria' : '',technique ? techniqueLabel(technique) : ''].filter(Boolean);
   return (labels.length ? labels.join(' · ') + ' · ' : '') +
     item.name + ' – ' + item.sets + ' série × ' + item.reps;
+}
+
+function splitText(items) {
+  return items.map(splitItemLine).join('\n').slice(0,4000);
 }
 
 function selectedSplitTemplate() {
@@ -775,9 +797,11 @@ function resetSplitEditor() {
   splitDraft = [];
   splitRequestId = null;
   editingSplit = null;
+  editingSentSplit = null;
   byId('splitForm').reset();
   resetSplitBlockEditor();
   byId('splitEditLabel').hidden = true;
+  byId('sentSplitDayField').hidden = true;
   byId('cancelSplitEdit').hidden = true;
   byId('splitSave').textContent = 'Uložiť split';
   renderSplitDraft();
@@ -789,12 +813,17 @@ function openSplitEditor(split,mode) {
       !confirm('Zatvoriť rozpísaný split bez uloženia a otvoriť vybraný split?')) return;
   resetSplitEditor();
   editingSplit = mode === 'edit' ? {id:split.id,version:split.edit_version} : null;
+  editingSentSplit = mode === 'sent' ? split : null;
   splitDraft = split.exercises.map(item => ({...item}));
   byId('splitName').value = mode === 'copy' ? split.name.slice(0,72) + ' – kópia' : split.name;
   const label = byId('splitEditLabel');
   label.hidden = false;
-  label.textContent = mode === 'edit' ? 'Upravuješ uložený split' : mode === 'copy' ? 'Vytváraš samostatnú kópiu splitu' : 'Upravuješ šablónu';
-  byId('splitSave').textContent = mode === 'edit' ? 'Uložiť zmeny splitu' : mode === 'copy' ? 'Uložiť kópiu' : 'Uložiť split';
+  label.textContent = mode === 'sent' ? 'Upravuješ odoslaný plán klienta' :
+    mode === 'edit' ? 'Upravuješ uložený split' : mode === 'copy' ? 'Vytváraš samostatnú kópiu splitu' : 'Upravuješ šablónu';
+  byId('sentSplitDayField').hidden = mode !== 'sent';
+  byId('sentSplitDay').value = split.scheduled_day || '';
+  byId('splitSave').textContent = mode === 'sent' ? 'Uložiť zmeny plánu' :
+    mode === 'edit' ? 'Uložiť zmeny splitu' : mode === 'copy' ? 'Uložiť kópiu' : 'Uložiť split';
   byId('cancelSplitEdit').hidden = false;
   byId('splitSection').open = true;
   byId('splitStatus').textContent = '';
@@ -928,6 +957,7 @@ byId('addSplitExercise').onclick = () => {
 };
 
 byId('splitName').oninput = () => { splitRequestId = null; };
+byId('sentSplitDay').oninput = () => { splitRequestId = null; };
 byId('splitPartner').onchange = () => {
   byId('splitPartnerFields').hidden = !byId('splitPartner').value;
 };
@@ -947,6 +977,7 @@ byId('splitForm').onsubmit = async event => {
   if (!splitRequestId) splitRequestId = crypto.randomUUID();
   splitSaving = true;
   const edit = editingSplit;
+  const sent = editingSentSplit;
   const version = splitRequestId;
   const id = edit?.id ?? version;
   const endpoint = '/rest/v1/mm2_splits?id=eq.' + encodeURIComponent(id);
@@ -956,6 +987,18 @@ byId('splitForm').onsubmit = async event => {
   controls.forEach(control => { control.disabled = true; });
   byId('splitStatus').textContent = 'Ukladám split…';
   try {
+    if (sent) {
+      const clientId = byId('clients').value;
+      if (sent.client_id !== clientId) return;
+      await writeAssignedPlan(user,clientId,version,sent,{
+        title:name,exercises:splitText(splitDraft),exercise_items:splitDraft,scheduled_day:byId('sentSplitDay').value || null
+      });
+      if (currentUser !== user || byId('clients').value !== clientId || editingSentSplit !== sent) return;
+      resetSplitEditor();
+      await loadPlans();
+      if (currentUser === user) byId('splitStatus').textContent = 'Odoslaný plán je aktualizovaný.';
+      return;
+    }
     try {
       if (edit) {
         const filter = edit.version ? 'eq.' + encodeURIComponent(edit.version) : 'is.null';
@@ -981,8 +1024,11 @@ byId('splitForm').onsubmit = async event => {
     resetSplitEditor();
     await loadSplits();
     if (currentUser === user) byId('splitStatus').textContent = edit ? 'Zmeny splitu sú uložené.' : 'Split je uložený.';
-  } catch {
-    if (currentUser === user) byId('splitStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj zoznam splitov.';
+  } catch (error) {
+    if (currentUser === user && (!sent || editingSentSplit === sent)) {
+      byId('splitStatus').textContent = sent ? error.message :
+        'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj zoznam splitov.';
+    }
   } finally {
     splitSaving = false;
     controls.forEach((control,index) => { control.disabled = wasDisabled[index]; });
@@ -1010,8 +1056,8 @@ async function loadSplits() {
       title.textContent = split.name;
       const lines = document.createElement('p');
       lines.className = 'plan-content';
-      const formatted = split.exercises.map(splitItemLine).join('\n');
-      lines.textContent = formatted;
+      const formatted = splitText(split.exercises);
+      lines.textContent = split.exercises.map(splitItemLine).join('\n');
       const actions = document.createElement('div');
       actions.className = 'exercise-controls';
       for (const [mode,label] of [['edit','Upraviť split'],['copy','Kopírovať split']]) {
@@ -1035,25 +1081,29 @@ async function loadSplits() {
           return;
         }
         const clientId = byId('clients').value;
+        const dateField = byId('splitSendDay');
+        if (!dateField.reportValidity()) return;
+        const scheduledDay = dateField.value || null;
         const clientName = byId('clients').selectedOptions[0]?.text || '';
         if (!clientId) {
           byId('splitStatus').textContent = 'Najprv pridaj klienta.';
           return;
         }
-        if (target !== clientId || !requestId) {
+        const destination = JSON.stringify([clientId,scheduledDay]);
+        if (target !== destination || !requestId) {
           requestId = crypto.randomUUID();
-          target = clientId;
+          target = destination;
         }
         send.disabled = true;
         try {
-          await api('/rest/v1/mm2_training_plans', {
-            id:requestId,client_id:clientId,title:split.name,exercises:formatted,exercise_items:split.exercises
+          await writeAssignedPlan(user,clientId,requestId,null,{
+            title:split.name,exercises:formatted,exercise_items:split.exercises,scheduled_day:scheduledDay
           });
           if (currentUser !== user || version !== splitRevision) return;
           requestId = null;
           target = null;
           byId('splitStatus').textContent = 'Split bol odoslaný klientovi ' + clientName + '.';
-          await loadPlans();
+          if (byId('clients').value === clientId) await loadPlans();
         } catch {
           if (currentUser === user && version === splitRevision) {
             byId('splitStatus').textContent = 'Odoslanie sa nepodarilo potvrdiť. Skontroluj plány klienta pred ďalším pokusom.';
@@ -1069,40 +1119,138 @@ async function loadSplits() {
   }
 }
 
+async function writeAssignedPlan(user, clientId, version, edit, fields) {
+  const id = edit?.id ?? version;
+  const endpoint = '/rest/v1/mm2_training_plans?id=eq.' + encodeURIComponent(id);
+  const body = {...fields,edit_version:version};
+  try {
+    if (!edit) {
+      await api('/rest/v1/mm2_training_plans',{id,client_id:clientId,...body});
+      return;
+    }
+    const filter = edit.edit_version ? 'eq.' + encodeURIComponent(edit.edit_version) : 'is.null';
+    const rows = await api(endpoint + '&edit_version=' + filter + '&select=id',body,'PATCH');
+    if (rows.length) return;
+  } catch {
+    // A retry can confirm the first request if its response was lost.
+  }
+  if (currentUser !== user) throw Error('Relácia sa zmenila.');
+  const [current] = await api(endpoint + '&select=edit_version');
+  if (current?.edit_version === version) return;
+  if (edit && current && current.edit_version !== edit.edit_version) {
+    throw Error('Plán sa medzičasom zmenil. Obnov údaje a otvor aktuálnu verziu.');
+  }
+  throw Error('Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj plán.');
+}
+
+function resetPlanEditor() {
+  editingTextPlan = null;
+  planRequestId = null;
+  byId('planForm').reset();
+  byId('planEditLabel').hidden = byId('cancelPlanEdit').hidden = true;
+  byId('planSave').textContent = 'Uložiť plán klientovi';
+}
+
+function editAssignedPlan(plan) {
+  if (planSaving || splitSaving || plan.client_id !== byId('clients').value) return;
+  if (Array.isArray(plan.exercise_items) && plan.exercise_items.length) {
+    openSplitEditor({...plan,name:plan.title,exercises:plan.exercise_items},'sent');
+    return;
+  }
+  if ((byId('planTitle').value.trim() || byId('planExercises').value.trim()) &&
+      !confirm('Nahradiť rozpísaný plán bez uloženia?')) return;
+  resetPlanEditor();
+  editingTextPlan = plan;
+  byId('planEditLabel').hidden = byId('cancelPlanEdit').hidden = false;
+  byId('planTitle').value = plan.title;
+  byId('planDay').value = plan.scheduled_day || '';
+  byId('planExercises').value = plan.exercises;
+  byId('planSave').textContent = 'Uložiť zmeny plánu';
+  byId('planTitle').focus();
+}
+
 async function loadPlans() {
   const version = ++plansRevision;
   const user = currentUser;
   const coach = user.role === 'coach';
   const clientId = coach ? byId('clients').value : user.id;
+  if (!clientId) return;
   byId('plans').hidden = false;
   byId('resumeSession').hidden = coach || !readSessionDraft(user.id);
   byId('planForm').hidden = !coach;
   byId('plansHeading').textContent = coach ? 'Plány · ' + byId('clients').selectedOptions[0].text : 'Moje tréningové plány';
   byId('plansList').replaceChildren();
+  const summary = byId('planCompletionSummary');
+  summary.hidden = true;
   byId('plansStatus').textContent = 'Načítavam plány…';
   try {
-    const rows = await api('/rest/v1/mm2_training_plans?select=id,title,exercises,exercise_items,created_at&client_id=eq.' +
-      encodeURIComponent(clientId) + '&order=created_at.desc');
+    const userId = encodeURIComponent(clientId);
+    const [rows, completedWorkouts] = await Promise.all([
+      api('/rest/v1/mm2_training_plans?select=id,client_id,title,exercises,exercise_items,created_at,scheduled_day,edit_version&client_id=eq.' +
+        userId + '&order=scheduled_day.asc.nullslast,created_at.desc'),
+      api('/rest/v1/mm2_workouts?select=id,plan_id,day,minutes&owner_id=eq.' +
+        userId + '&plan_id=not.is.null&order=day.desc,created_at.desc')
+    ]);
     if (version !== plansRevision || currentUser !== user) return;
     byId('plansStatus').textContent = rows.length ? '' : 'Zatiaľ bez plánov.';
+    const completionByPlan = new Map();
+    for (const workout of completedWorkouts) {
+      if (!completionByPlan.has(workout.plan_id)) completionByPlan.set(workout.plan_id,workout);
+    }
+    const completed = rows.filter(plan => completionByPlan.has(plan.id)).length;
+    summary.textContent = 'Splnené tréningy: ' + completed + ' z ' + rows.length + ' odoslaných plánov';
+    summary.hidden = !rows.length;
+    const today = lastWeek().at(-1);
     for (const plan of rows) {
+      const workout = completionByPlan.get(plan.id);
       const card = document.createElement('article');
       card.className = 'plan-card';
       const heading = document.createElement('strong');
       heading.textContent = plan.title;
       const date = document.createElement('small');
-      date.textContent = new Date(plan.created_at).toLocaleDateString('sk-SK');
+      date.textContent = plan.scheduled_day ? 'Termín: ' + progressDate(plan.scheduled_day) : 'Bez termínu';
       date.style.display = 'block';
       const content = document.createElement('p');
       content.className = 'plan-content';
-      content.textContent = plan.exercises;
-      card.append(heading,date,content);
+      content.textContent = Array.isArray(plan.exercise_items) && plan.exercise_items.length
+        ? plan.exercise_items.map(splitItemLine).join('\n') : plan.exercises;
+      const status = document.createElement('p');
+      status.className = 'plan-state';
+      status.textContent = workout ? 'Splnené ' + progressDate(workout.day) + ' · ' + workout.minutes + ' min' :
+        plan.scheduled_day && plan.scheduled_day < today ? 'Po termíne' : 'Čaká na splnenie';
+      card.append(heading,date,status,content);
+      if (workout) {
+        const detail = document.createElement('button');
+        detail.type = 'button';
+        detail.textContent = 'Zobraziť splnený tréning';
+        detail.onclick = async () => {
+          let entry = byId('workout-detail-' + workout.id);
+          if (!entry) {
+            await loadJournal();
+            if (version !== plansRevision || currentUser !== user) return;
+            entry = byId('workout-detail-' + workout.id);
+          }
+          if (!entry) return;
+          entry.open = true;
+          entry.querySelector('summary')?.focus();
+          entry.scrollIntoView({block:'start'});
+        };
+        card.append(detail);
+      }
+      if (coach) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Upraviť odoslaný plán';
+        edit.setAttribute('aria-label','Upraviť odoslaný plán ' + plan.title);
+        edit.onclick = () => editAssignedPlan(plan);
+        card.append(edit);
+      }
       if (!coach) {
         const start = document.createElement('button');
         start.type = 'button';
         start.className = 'primary';
-        start.textContent = 'Začať tréning';
-        start.onclick = () => beginSession(plan);
+        start.textContent = workout ? 'Zopakovať tréning' : 'Začať tréning';
+        start.onclick = () => beginSession({...plan,planId:workout ? null : plan.id});
         card.append(start);
       }
       byId('plansList').append(card);
@@ -1387,6 +1535,7 @@ function beginSession(plan) {
   }
   sessionDraft = {
     owner:currentUser.id, id:crypto.randomUUID(), title:plan.title,
+    planId:plan.planId ?? null,
     started:Date.now(), day:lastWeek().at(-1),
     exercises:items.map(item => ({
       exerciseId: typeof item.id === 'string' ? item.id : null,
@@ -2131,6 +2280,7 @@ byId('sessionForm').onsubmit = async event => {
     ? Math.max(1,Math.min(1440,Math.round((Date.now()-draft.started)/60000)))
     : Number(byId('sessionMinutes').value);
   const body = {id:draft.id,title:draft.title,day:draft.day,minutes:duration,exercise_results:result};
+  if (draft.planId) body.plan_id = draft.planId;
   sessionSaving = true;
   const controls = Array.from(byId('sessionForm').querySelectorAll('input,button,select,textarea'));
   const disabledBefore = controls.map(control => control.disabled);
@@ -2149,7 +2299,7 @@ byId('sessionForm').onsubmit = async event => {
     byId('sessionDialog').close();
     byId('sessionMinutes').value = '';
     byId('resumeSession').hidden = true;
-    await loadJournal();
+    await Promise.all([loadJournal(),loadPlans()]);
   } catch {
     if (currentUser === user) byId('sessionStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Tréning zostáva rozpísaný, skús to znova.';
   } finally {
@@ -2160,32 +2310,45 @@ byId('sessionForm').onsubmit = async event => {
 };
 
 byId('planForm').oninput = () => { planRequestId = null; };
+byId('cancelPlanEdit').onclick = () => {
+  if (planSaving || !confirm('Zrušiť úpravu odoslaného plánu bez uloženia?')) return;
+  resetPlanEditor();
+};
 byId('planForm').onsubmit = async event => {
   event.preventDefault();
+  if (planSaving || currentUser?.role !== 'coach') return;
   const user = currentUser;
   const client = byId('clients').value;
-  const version = plansRevision;
-  const button = byId('planForm').querySelector('button');
+  const edit = editingTextPlan;
+  if (!client || (edit && edit.client_id !== client)) return;
   const title = byId('planTitle').value.trim();
   const exercises = byId('planExercises').value.trim();
   if (!title || !exercises) {
     byId('plansStatus').textContent = 'Vyplň názov plánu aj cviky.';
     return;
   }
-  button.disabled = true;
+  const scheduledDay = byId('planDay').value || null;
+  planSaving = true;
+  const controls = Array.from(byId('planForm').querySelectorAll('input,textarea,button'));
+  controls.forEach(control => { control.disabled = true; });
   byId('plansStatus').textContent = 'Ukladám plán…';
   if (!planRequestId) planRequestId = crypto.randomUUID();
   try {
-    await api('/rest/v1/mm2_training_plans', {id:planRequestId,client_id:client,title,exercises});
-    if (currentUser !== user || version !== plansRevision) return;
-    byId('planForm').reset();
-    planRequestId = null;
+    await writeAssignedPlan(user,client,planRequestId,edit,{title,exercises,scheduled_day:scheduledDay});
+    if (currentUser !== user || byId('clients').value !== client) return;
+    resetPlanEditor();
     await loadPlans();
-  } catch (error) {
-    if (currentUser === user && version === plansRevision) {
-      byId('plansStatus').textContent = 'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj, či sa plán uložil.';
+    if (currentUser === user && byId('clients').value === client) {
+      byId('plansStatus').textContent = edit ? 'Odoslaný plán je aktualizovaný.' : 'Plán bol pridaný klientovi.';
     }
-  } finally { button.disabled = false; }
+  } catch (error) {
+    if (currentUser === user && byId('clients').value === client) {
+      byId('plansStatus').textContent = error.message;
+    }
+  } finally {
+    planSaving = false;
+    controls.forEach(control => { control.disabled = false; });
+  }
 };
 byId('backLogin').onclick = () => {
   invitation = null;
