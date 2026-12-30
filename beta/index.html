@@ -46,6 +46,8 @@ textarea{resize:vertical}
 .plan-content{white-space:pre-wrap;overflow-wrap:anywhere;color:#d8e6e1;margin:8px 0}
 .plan-state{color:#addfc9;margin:6px 0;font-weight:650}
 .plan-card button{margin:4px 6px 4px 0}
+.plan-reminders{border:1px solid var(--edge);border-radius:11px;padding:12px;margin:12px 0}
+.plan-reminders h3,.plan-reminders ul{margin:0 0 6px}
 .week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px}
 .week-day{min-width:0;border:1px solid var(--edge);border-radius:11px;padding:8px;overflow-wrap:anywhere}
 .week-day.is-today{border-color:var(--accent)}
@@ -232,7 +234,7 @@ dialog::backdrop{background:#040706bd}
           <p id="splitEditLabel" hidden></p>
           <label for="splitName">Názov splitu</label>
           <input id="splitName" maxlength="80" required placeholder="Napríklad Tréning A – nohy">
-          <label id="sentSplitDayField" hidden>Dátum tréningu
+          <label id="sentSplitDayField" hidden><span id="sentSplitDayLabel">Dátum tréningu</span>
             <input id="sentSplitDay" type="date">
           </label>
           <label for="splitExercise">Cvik</label>
@@ -317,6 +319,10 @@ dialog::backdrop{background:#040706bd}
       </form>
       <div id="plansStatus" role="status"></div>
       <p id="planCompletionSummary" hidden></p>
+      <section id="clientReminders" class="plan-reminders" aria-labelledby="reminderHeading" hidden>
+        <h3 id="reminderHeading">Pripomienky tréningov</h3>
+        <ul id="clientReminderList"></ul>
+      </section>
       <section id="weekCalendar" aria-labelledby="weekHeading" hidden>
         <h3 id="weekHeading">Týždenný kalendár</h3>
         <div class="exercise-controls">
@@ -425,6 +431,19 @@ dialog::backdrop{background:#040706bd}
     </div>
   </form>
 </dialog>
+<dialog id="reminderDialog" aria-labelledby="reminderDialogHeading">
+  <form id="reminderForm">
+    <h2 id="reminderDialogHeading">Pripomienka v kalendári</h2>
+    <p id="reminderPlanTitle"></p>
+    <label for="reminderTime">Čas tréningu</label>
+    <input id="reminderTime" type="time" value="18:00" required>
+    <p>Po otvorení súboru v kalendári bude upozornenie nastavené hodinu pred tréningom.</p>
+    <div class="exercise-controls">
+      <button type="submit" class="primary">Stiahnuť pripomienku</button>
+      <button type="button" id="reminderCancel">Zatvoriť</button>
+    </div>
+  </form>
+</dialog>
 <script>window.MM_EXERCISE_CATEGORIES = [{"id":"all","name":"Všetko"},{"id":"legs","name":"Nohy"},{"id":"chest","name":"Prsia"},{"id":"back","name":"Chrbát"},{"id":"shoulders","name":"Ramená"},{"id":"biceps","name":"Biceps"},{"id":"triceps","name":"Triceps"},{"id":"forearms","name":"Predlaktie"},{"id":"calves","name":"Lýtka"},{"id":"abs","name":"Brucho"},{"id":"plyo","name":"Skoky & Čas"}]; window.MM_EXERCISES = [{"id":"ex-1","name":"Drepy s veľkou činkou (Back Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-64","name":"Čelné drepy (Front Squat)","category":"legs","defaultMode":"reps"},{"id":"ex-65","name":"Goblet Squat s jednoručkou / Kettlebellom","category":"legs","defaultMode":"reps"},{"id":"ex-2","name":"Hack Squat (stroj)","category":"legs","defaultMode":"reps"},{"id":"ex-3","name":"Leg Press","category":"legs","defaultMode":"reps"},{"id":"ex-4","name":"Rumunský mŕtvy ťah (RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-68","name":"Mŕtvy ťah na jednej nohe (Single-Leg RDL)","category":"legs","defaultMode":"reps"},{"id":"ex-69","name":"Klasický mŕtvy ťah (Conventional Deadlift)","category":"legs","defaultMode":"reps"},{"id":"ex-5","name":"Predkopávanie v sede (Leg Extension)","category":"legs","defaultMode":"reps"},{"id":"ex-6","name":"Zakopávanie v sede (Seated Leg Curl)","category":"legs","defaultMode":"reps"},{"id":"ex-8","name":"Bulharské drepy s jednoručkami","category":"legs","defaultMode":"reps"},{"id":"ex-74","name":"Výpady v chôdzi (Walking Lunges)","category":"legs","defaultMode":"reps"},{"id":"ex-76","name":"Výstupy na debnu s kolenom hore","category":"legs","defaultMode":"reps"},{"id":"ex-9","name":"Hip Thrust s veľkou činkou","category":"legs","defaultMode":"reps"},{"id":"ex-140","name":"Abdukcia v sede na stroji (roznožovanie)","category":"legs","defaultMode":"reps"},{"id":"ex-141","name":"Zanožovanie na spodnej kladke (Cable Glute Kickback)","category":"legs","defaultMode":"reps"},{"id":"ex-11","name":"Bench Press s veľkou činkou","category":"chest","defaultMode":"reps"},{"id":"ex-12","name":"Tlaky s jednoručkami na šikmej lavici (30°)","category":"chest","defaultMode":"reps"},{"id":"ex-142","name":"Šikmý Bench Press s veľkou činkou (Incline Bench)","category":"chest","defaultMode":"reps"},{"id":"ex-62","name":"Tlaky s jednoručkami na rovnej lavici","category":"chest","defaultMode":"reps"},{"id":"ex-13","name":"Tlaky na prsia na stroji (Chest Press)","category":"chest","defaultMode":"reps"},{"id":"ex-14","name":"Peck-Deck (rozpažovanie na stroji)","category":"chest","defaultMode":"reps"},{"id":"ex-15","name":"Sťahovanie protismerných kladiek (Cable Fly)","category":"chest","defaultMode":"reps"},{"id":"ex-16","name":"Kľuky na bradlách (Dips)","category":"chest","defaultMode":"reps"},{"id":"ex-17","name":"Kľuky na zemi (Push-ups)","category":"chest","defaultMode":"reps"},{"id":"ex-18","name":"Zhyby na hrazde nadhmatom","category":"back","defaultMode":"reps"},{"id":"ex-19","name":"Sťahovanie hornej kladky naširoko","category":"back","defaultMode":"reps"},{"id":"ex-20","name":"Príťahy veľkej činky v predklone","category":"back","defaultMode":"reps"},{"id":"ex-21","name":"Príťahy spodnej kladky v sede (Seated Row)","category":"back","defaultMode":"reps"},{"id":"ex-22","name":"Príťahy jednoručky s oporou o lavicu","category":"back","defaultMode":"reps"},{"id":"ex-25","name":"Hyperextenzie na spodný chrbát","category":"back","defaultMode":"reps"},{"id":"ex-26","name":"Tlaky nad hlavu v sede s jednoručkami","category":"shoulders","defaultMode":"reps"},{"id":"ex-27","name":"Military Press (tlaky v stoji)","category":"shoulders","defaultMode":"reps"},{"id":"ex-28","name":"Upažovanie s jednoručkami v stoji","category":"shoulders","defaultMode":"reps"},{"id":"ex-63","name":"Príťahy k brade s EZ činkou","category":"shoulders","defaultMode":"reps"},{"id":"ex-30","name":"Zapažovanie na zadné delty (Reverse Peck-Deck)","category":"shoulders","defaultMode":"reps"},{"id":"ex-31","name":"Face Pulls na hornej kladke s lanom","category":"shoulders","defaultMode":"reps"},{"id":"ex-32","name":"Bicepsový zdvih s EZ činkou v stoji","category":"biceps","defaultMode":"reps"},{"id":"ex-33","name":"Bicepsový zdvih s jednoručkami","category":"biceps","defaultMode":"reps"},{"id":"ex-34","name":"Kladivové zdvihy (Hammer Curls)","category":"biceps","defaultMode":"reps"},{"id":"ex-38","name":"Stláčanie hornej kladky s lanom","category":"triceps","defaultMode":"reps"},{"id":"ex-40","name":"Francúzsky tlak v ľahu s EZ činkou","category":"triceps","defaultMode":"reps"},{"id":"ex-41","name":"Extenzie nad hlavou s lanom na kladke","category":"triceps","defaultMode":"reps"},{"id":"ex-45","name":"Vis na hrazde na čas (Dead Hang)","category":"forearms","defaultMode":"time"},{"id":"ex-46","name":"Farmárska chôdza (Farmer Walk)","category":"forearms","defaultMode":"time"},{"id":"ex-47","name":"Výpony na lýtka v stoji","category":"calves","defaultMode":"reps"},{"id":"ex-48","name":"Výpony na lýtka v sede (Soleus)","category":"calves","defaultMode":"reps"},{"id":"ex-119","name":"Bent-Knee Calf Raise","category":"calves","defaultMode":"reps"},{"id":"ex-121","name":"Tibialis Raise (prevencia píšťal)","category":"calves","defaultMode":"reps"},{"id":"ex-50","name":"Plank (doska na predlaktiach)","category":"abs","defaultMode":"time"},{"id":"ex-51","name":"Bočný Plank (Side Plank)","category":"abs","defaultMode":"time"},{"id":"ex-124","name":"Dead Bug (stabilita drieku)","category":"abs","defaultMode":"reps"},{"id":"ex-126","name":"Pallof Press na kladke","category":"abs","defaultMode":"reps"},{"id":"ex-53","name":"Skracovačky na hornej kladke","category":"abs","defaultMode":"reps"},{"id":"ex-54","name":"Prednožovanie vo vise na hrazde","category":"abs","defaultMode":"reps"},{"id":"ex-56","name":"Pogo Jumps (odrazy cez členky)","category":"plyo","defaultMode":"time"},{"id":"ex-57","name":"Skákanie cez švihadlo","category":"plyo","defaultMode":"time"},{"id":"ex-58","name":"Výskoky na debnu (Box Jumps)","category":"plyo","defaultMode":"reps"},{"id":"ex-135","name":"Skater Jumps (bočné odrazy)","category":"plyo","defaultMode":"time"},{"id":"ex-138","name":"Kettlebell Swing","category":"plyo","defaultMode":"reps"}]; window.MM_DEFAULT_SPLITS = [{"id":"split-fullbody-beginner","name":"FULLBODY A – Základná sila & Stred tela","tag":"Fullbody","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-13","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-fullbody-b","name":"FULLBODY B – Komplexný rozvoj & Kondícia","tag":"Fullbody","blocks":[{"type":"single","exerciseId":"ex-3","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-28","exerciseId2":"ex-33","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-124","sets":3,"technique":"standard"}]},{"id":"split-glutes-a","name":"GLUTES & ZADOK A – Guľatý zadok & Sila","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-9","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-6","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-140","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"}]},{"id":"split-glutes-b","name":"GLUTES & ZADOK B – Tvarovanie & Izolácia","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-3","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-68","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-76","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-141","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-women-fullbody","name":"ŽENSKÉ FULLBODY – Pevný zadok & Tónovaný vrch","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-9","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-28","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-124","sets":3,"technique":"standard"}]},{"id":"split-home-glutes","name":"DOMÁCI ZADOK & BRUCHO – Bez fitka (25 min)","tag":"Zadok / Pre ženy","blocks":[{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-74","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-9","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-17","sets":2,"technique":"standard"},{"type":"superset","exerciseId":"ex-50","exerciseId2":"ex-51","sets":3,"technique":"superset"}]},{"id":"split-ul-upper-a","name":"UPPER A – Vrch tela (Ťažký základ)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-11","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-20","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-19","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-32","exerciseId2":"ex-38","sets":3,"technique":"superset"}]},{"id":"split-ul-lower-a","name":"LOWER A – Spodok tela (Drepy & Lýtka)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-1","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-5","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-ul-upper-b","name":"UPPER B – Vrch tela (Hypertrofia)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-28","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-31","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-34","exerciseId2":"ex-41","sets":3,"technique":"superset"}]},{"id":"split-ul-lower-b","name":"LOWER B – Spodok tela (Zadný reťazec & Lýtka)","tag":"Upper / Lower","blocks":[{"type":"single","exerciseId":"ex-69","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-6","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-48","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-126","sets":3,"technique":"standard"}]},{"id":"split-push-mirome","name":"PUSH – Prsia, Ramená & Triceps","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-12","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-62","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-14","sets":3,"technique":"dropset"},{"type":"single","exerciseId":"ex-26","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-28","exerciseId2":"ex-63","sets":3,"technique":"superset"},{"type":"superset","exerciseId":"ex-38","exerciseId2":"ex-40","sets":3,"technique":"superset"}]},{"id":"split-pull-mirome","name":"PULL – Chrbát & Biceps","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-18","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-21","sets":3,"technique":"restpause"},{"type":"single","exerciseId":"ex-22","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-31","exerciseId2":"ex-32","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-34","sets":3,"technique":"dropset"}]},{"id":"split-legs-mirome","name":"LEGS & CORE – Nohy, Lýtka & Brucho","tag":"PPL","blocks":[{"type":"single","exerciseId":"ex-1","sets":4,"technique":"standard"},{"type":"single","exerciseId":"ex-4","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-3","sets":3,"technique":"restpause"},{"type":"superset","exerciseId":"ex-5","exerciseId2":"ex-6","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-47","sets":4,"technique":"dropset"},{"type":"single","exerciseId":"ex-48","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]},{"id":"split-runners-strength","name":"BEŽCI A – Sila nôh, Lýtka & Stabilita","tag":"Atletika","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-68","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-8","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-121","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-51","sets":3,"technique":"standard"}]},{"id":"split-runners-explosive","name":"BEŽCI B – Skoky, Odraz & Core","tag":"Atletika","blocks":[{"type":"single","exerciseId":"ex-56","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-58","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-135","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-76","sets":3,"technique":"standard"},{"type":"superset","exerciseId":"ex-119","exerciseId2":"ex-121","sets":3,"technique":"superset"},{"type":"single","exerciseId":"ex-126","sets":3,"technique":"standard"}]},{"id":"split-home-fullbody","name":"DOMÁCE FULLBODY – Vlastná váha / Jednoručky","tag":"Doma","blocks":[{"type":"single","exerciseId":"ex-65","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-17","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-74","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-22","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-47","sets":3,"technique":"standard"},{"type":"single","exerciseId":"ex-50","sets":3,"technique":"standard"}]}];
 'use strict';
 const byId = id => document.getElementById(id);
@@ -437,11 +456,14 @@ let plansRevision = 0;
 let planRequestId = null;
 let editingTextPlan = null;
 let editingSentSplit = null;
+let editingPlanSeries = null;
 let planSaving = false;
 let calendarWeek = null;
 let calendarData = null;
 let movingPlan = null;
 let movingPlanSaving = false;
+let reminderPlan = null;
+const cancellingPlans = new Set();
 let splitRevision = 0;
 let splitDraft = [];
 let splitRequestId = null;
@@ -769,7 +791,7 @@ async function loadJournal() {
 
 byId('clients').onchange = () => {
   resetPlanEditor();
-  if (editingSentSplit) resetSplitEditor();
+  if (editingSentSplit || editingPlanSeries) resetSplitEditor();
   byId('splitSendDay').value = '';
   byId('splitWeekCount').value = '1';
   closeMovePlan();
@@ -840,10 +862,12 @@ function resetSplitEditor() {
   splitRequestId = null;
   editingSplit = null;
   editingSentSplit = null;
+  editingPlanSeries = null;
   byId('splitForm').reset();
   resetSplitBlockEditor();
   byId('splitEditLabel').hidden = true;
   byId('sentSplitDayField').hidden = true;
+  byId('sentSplitDay').required = false;
   byId('cancelSplitEdit').hidden = true;
   byId('splitSave').textContent = 'Uložiť split';
   renderSplitDraft();
@@ -856,15 +880,19 @@ function openSplitEditor(split,mode) {
   resetSplitEditor();
   editingSplit = mode === 'edit' ? {id:split.id,version:split.edit_version} : null;
   editingSentSplit = mode === 'sent' ? split : null;
+  editingPlanSeries = mode === 'series' ? split.seriesPlans : null;
   splitDraft = split.exercises.map(item => ({...item}));
   byId('splitName').value = mode === 'copy' ? split.name.slice(0,72) + ' – kópia' : split.name;
   const label = byId('splitEditLabel');
   label.hidden = false;
-  label.textContent = mode === 'sent' ? 'Upravuješ odoslaný plán klienta' :
+  label.textContent = mode === 'series' ? 'Upravuješ všetky nesplnené a nezrušené termíny v sérii (' + split.seriesPlans.length + ')' :
+    mode === 'sent' ? 'Upravuješ odoslaný plán klienta' :
     mode === 'edit' ? 'Upravuješ uložený split' : mode === 'copy' ? 'Vytváraš samostatnú kópiu splitu' : 'Upravuješ šablónu';
-  byId('sentSplitDayField').hidden = mode !== 'sent';
+  byId('sentSplitDayField').hidden = mode !== 'sent' && mode !== 'series';
+  byId('sentSplitDayLabel').textContent = mode === 'series' ? 'Prvý upravovaný termín' : 'Dátum tréningu';
+  byId('sentSplitDay').required = mode === 'series' || (mode === 'sent' && !!split.series_id);
   byId('sentSplitDay').value = split.scheduled_day || '';
-  byId('splitSave').textContent = mode === 'sent' ? 'Uložiť zmeny plánu' :
+  byId('splitSave').textContent = mode === 'series' ? 'Uložiť zmeny série' : mode === 'sent' ? 'Uložiť zmeny plánu' :
     mode === 'edit' ? 'Uložiť zmeny splitu' : mode === 'copy' ? 'Uložiť kópiu' : 'Uložiť split';
   byId('cancelSplitEdit').hidden = false;
   byId('splitSection').open = true;
@@ -1020,6 +1048,7 @@ byId('splitForm').onsubmit = async event => {
   splitSaving = true;
   const edit = editingSplit;
   const sent = editingSentSplit;
+  const series = editingPlanSeries;
   const version = splitRequestId;
   const id = edit?.id ?? version;
   const endpoint = '/rest/v1/mm2_splits?id=eq.' + encodeURIComponent(id);
@@ -1029,6 +1058,19 @@ byId('splitForm').onsubmit = async event => {
   controls.forEach(control => { control.disabled = true; });
   byId('splitStatus').textContent = 'Ukladám split…';
   try {
+    if (series) {
+      const clientId = byId('clients').value;
+      if (series[0].client_id !== clientId) return;
+      await writeAssignedSeries(user,series,version,byId('sentSplitDay').value,name,splitDraft);
+      if (currentUser !== user || byId('clients').value !== clientId || editingPlanSeries !== series) return;
+      calendarWeek = mondayOf(byId('sentSplitDay').value);
+      resetSplitEditor();
+      await loadPlans();
+      if (currentUser === user && byId('clients').value === clientId) {
+        byId('splitStatus').textContent = 'Séria je aktualizovaná. Počet upravených tréningov: ' + series.length + '.';
+      }
+      return;
+    }
     if (sent) {
       const clientId = byId('clients').value;
       if (sent.client_id !== clientId) return;
@@ -1067,8 +1109,8 @@ byId('splitForm').onsubmit = async event => {
     await loadSplits();
     if (currentUser === user) byId('splitStatus').textContent = edit ? 'Zmeny splitu sú uložené.' : 'Split je uložený.';
   } catch (error) {
-    if (currentUser === user && (!sent || editingSentSplit === sent)) {
-      byId('splitStatus').textContent = sent ? error.message :
+    if (currentUser === user && (!sent || editingSentSplit === sent) && (!series || editingPlanSeries === series)) {
+      byId('splitStatus').textContent = sent || series ? error.message :
         'Uloženie sa nepodarilo potvrdiť. Obnov údaje a skontroluj zoznam splitov.';
     }
   } finally {
@@ -1199,7 +1241,7 @@ async function writeWeeklyAssignment(user, clientId, ids, dates, fields) {
     return;
   }
   const rows = ids.map((id,index) => ({
-    id,client_id:clientId,...fields,scheduled_day:dates[index],edit_version:id
+    id,client_id:clientId,...fields,scheduled_day:dates[index],edit_version:id,series_id:ids[0]
   }));
   try {
     await api('/rest/v1/mm2_training_plans',rows);
@@ -1211,6 +1253,35 @@ async function writeWeeklyAssignment(user, clientId, ids, dates, fields) {
     if (!rows.every(row => byId.get(row.id)?.edit_version === row.edit_version &&
         byId.get(row.id)?.scheduled_day === row.scheduled_day)) throw error;
   }
+}
+
+function shiftedSeriesDays(series, firstDay) {
+  const anchor = series.find(plan => plan.scheduled_day)?.scheduled_day;
+  const origin = Date.parse(anchor + 'T00:00:00Z');
+  return series.map(plan => plan.scheduled_day
+    ? addCalendarDays(firstDay,(Date.parse(plan.scheduled_day + 'T00:00:00Z') - origin) / 86400000) : null);
+}
+
+async function writeAssignedSeries(user, series, version, firstDay, title, items) {
+  if (!firstDay || !weeklyPlanDates(firstDay,1)) throw Error('Vyber platný prvý termín.');
+  const dates = shiftedSeriesDays(series,firstDay);
+  if (dates.some(day => day && day.length !== 10)) throw Error('Vyber termín v platnom rozsahu.');
+  const first = series[0];
+  const occurrences = series.map((plan,index) => ({id:plan.id,day:dates[index],version:plan.edit_version}));
+  try {
+    // RPC returns a JSON number on success. A stale edit aborts the whole operation.
+    const changed = await api('/rest/v1/rpc/mm2_update_plan_series',{
+      p_series:first.series_id,p_client:first.client_id,p_title:title,p_exercises:splitText(items),
+      p_items:items,p_occurrences:occurrences,p_version:version
+    });
+    if (changed === series.length) return;
+  } catch {
+    if (currentUser !== user) throw Error('Relácia sa zmenila.');
+  }
+  const saved = await api('/rest/v1/mm2_training_plans?select=id,edit_version&series_id=eq.' +
+    encodeURIComponent(first.series_id) + '&edit_version=eq.' + encodeURIComponent(version));
+  if (occurrences.every(plan => saved.some(row => row.id === plan.id))) return;
+  throw Error('Zmeny série sa nepodarilo potvrdiť. Obnov údaje a otvor sériu znova.');
 }
 
 async function writeAssignedPlan(user, clientId, version, edit, fields) {
@@ -1263,6 +1334,120 @@ function editAssignedPlan(plan) {
   byId('planTitle').focus();
 }
 
+function editEntireSeries(plan) {
+  if (!calendarData || splitSaving || planSaving) return;
+  const {rows,completionByPlan} = calendarData;
+  const seriesPlans = rows.filter(row => row.series_id === plan.series_id && row.client_id === plan.client_id &&
+    !row.cancelled_at && !completionByPlan.has(row.id));
+  if (!seriesPlans.length) return;
+  openSplitEditor({...plan,name:plan.title,exercises:plan.exercise_items,
+    scheduled_day:seriesPlans.find(row => row.scheduled_day)?.scheduled_day || lastWeek().at(-1),seriesPlans},'series');
+}
+
+async function cancelOccurrence(plan) {
+  const user = currentUser;
+  if (user?.role !== 'coach' || cancellingPlans.has(plan.id) || plan.client_id !== byId('clients').value) return;
+  const term = plan.scheduled_day ? ' (' + progressDate(plan.scheduled_day) + ')' : '';
+  if (!confirm('Zrušiť termín „' + plan.title + '“' + term + '?')) return;
+  const version = crypto.randomUUID();
+  cancellingPlans.add(plan.id);
+  try {
+    let done = false;
+    try {
+      done = await api('/rest/v1/rpc/mm2_cancel_plan_occurrence',{
+        p_id:plan.id,p_version:plan.edit_version,p_next:version
+      });
+    } catch {
+      if (currentUser !== user) return;
+    }
+    if (!done) {
+      const [row] = await api('/rest/v1/mm2_training_plans?select=cancelled_at,edit_version&id=eq.' + encodeURIComponent(plan.id));
+      done = row?.edit_version === version && !!row.cancelled_at;
+    }
+    if (!done) throw Error('Termín sa zmenil alebo už bol splnený.');
+    if (currentUser !== user || plan.client_id !== byId('clients').value) return;
+    await loadPlans();
+    if (currentUser === user && plan.client_id === byId('clients').value) {
+      byId('plansStatus').textContent = 'Termín bol zrušený.';
+    }
+  } catch {
+    if (currentUser === user && plan.client_id === byId('clients').value) {
+      await loadPlans();
+      if (currentUser === user && plan.client_id === byId('clients').value) {
+        byId('plansStatus').textContent = 'Zrušenie sa nepodarilo potvrdiť. Skontroluj aktuálny stav termínu.';
+      }
+    }
+  } finally { cancellingPlans.delete(plan.id); }
+}
+
+function calendarReminderFile(plan, time, stamp = new Date()) {
+  const title = plan.title.replace(/\\/g,'\\\\').replace(/\r\n|\r|\n/g,'\\n').replace(/[,;]/g,'\\$&');
+  const start = plan.scheduled_day.replace(/-/g,'') + 'T' + time.replace(':','') + '00';
+  const generated = stamp.toISOString().replace(/[-:]|\.\d{3}/g,'');
+  const lines = [
+    'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MM LAB//Treningy//SK','BEGIN:VEVENT',
+    'UID:' + plan.id + '@mmlab-beta', 'DTSTAMP:' + generated, 'DTSTART:' + start, 'SUMMARY:' + title,
+    'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Pripomienka tréningu','TRIGGER:-PT1H',
+    'END:VALARM','END:VEVENT','END:VCALENDAR'
+  ];
+  const encoder = new TextEncoder();
+  const folded = lines.map(line => {
+    let output = '';
+    let length = 0;
+    for (const character of line) {
+      const bytes = encoder.encode(character).length;
+      if (length + bytes > 75) { output += '\r\n '; length = 1; }
+      output += character;
+      length += bytes;
+    }
+    return output;
+  });
+  return folded.join('\r\n') + '\r\n';
+}
+
+function openPlanReminder(plan) {
+  reminderPlan = plan;
+  byId('reminderForm').reset();
+  byId('reminderPlanTitle').textContent = plan.title + ' · ' + progressDate(plan.scheduled_day);
+  byId('reminderDialog').showModal();
+}
+
+byId('reminderCancel').onclick = () => byId('reminderDialog').close();
+byId('reminderDialog').addEventListener('close',() => {
+  if (!byId('reminderDialog').open) reminderPlan = null;
+});
+byId('reminderForm').onsubmit = event => {
+  event.preventDefault();
+  const time = byId('reminderTime').value;
+  if (!reminderPlan || currentUser?.role !== 'client' || !/^\d{2}:\d{2}$/.test(time)) return;
+  const file = new Blob([calendarReminderFile(reminderPlan,time)],{type:'text/calendar;charset=utf-8'});
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'MM-LAB-' + reminderPlan.scheduled_day + '.ics';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+  byId('reminderDialog').close();
+};
+
+function renderClientReminders(rows, completed, today, coach) {
+  const section = byId('clientReminders');
+  const list = byId('clientReminderList');
+  list.replaceChildren();
+  section.hidden = true;
+  if (coach) return;
+  const tomorrow = addCalendarDays(today,1);
+  for (const plan of rows) {
+    if (plan.cancelled_at || completed.has(plan.id) || ![today,tomorrow].includes(plan.scheduled_day)) continue;
+    const item = document.createElement('li');
+    item.textContent = (plan.scheduled_day === today ? 'Dnes' : 'Zajtra') + ' · ' + plan.title;
+    list.append(item);
+  }
+  section.hidden = !list.children.length;
+}
+
 function closeMovePlan() {
   movingPlan = null;
   if (byId('movePlanDialog').open) byId('movePlanDialog').close();
@@ -1274,6 +1459,10 @@ function resetPlanCalendar() {
   byId('weekCalendar').hidden = true;
   byId('weekDays').replaceChildren();
   closeMovePlan();
+  reminderPlan = null;
+  if (byId('reminderDialog').open) byId('reminderDialog').close();
+  byId('clientReminders').hidden = true;
+  byId('clientReminderList').replaceChildren();
 }
 
 function openMovePlan(plan) {
@@ -1359,11 +1548,11 @@ function renderPlanCalendar() {
       title.textContent = plan.title;
       const done = completionByPlan.has(plan.id);
       const status = document.createElement('small');
-      status.textContent = done ? 'Splnené' : day < today ? 'Po termíne' : 'Naplánované';
+      status.textContent = plan.cancelled_at ? 'Zrušené' : done ? 'Splnené' : day < today ? 'Po termíne' : 'Naplánované';
       entry.append(title,status,calendarButton('Detail','Detail plánu ' + plan.title + ' · ' + progressDate(day),() => {
         byId('assigned-plan-' + plan.id)?.focus();
       }));
-      if (coach && !done) entry.append(calendarButton('Presunúť','Presunúť ' + plan.title + ' · ' + progressDate(day),
+      if (coach && !done && !plan.cancelled_at) entry.append(calendarButton('Presunúť','Presunúť ' + plan.title + ' · ' + progressDate(day),
         () => openMovePlan(plan)));
       column.append(entry);
     }
@@ -1398,6 +1587,7 @@ async function loadPlans() {
   byId('plansList').replaceChildren();
   calendarData = null;
   byId('weekCalendar').hidden = true;
+  byId('clientReminders').hidden = true;
   byId('weekDays').replaceChildren();
   const summary = byId('planCompletionSummary');
   summary.hidden = true;
@@ -1405,7 +1595,7 @@ async function loadPlans() {
   try {
     const userId = encodeURIComponent(clientId);
     const [rows, completedWorkouts] = await Promise.all([
-      api('/rest/v1/mm2_training_plans?select=id,client_id,title,exercises,exercise_items,created_at,scheduled_day,edit_version&client_id=eq.' +
+      api('/rest/v1/mm2_training_plans?select=id,client_id,title,exercises,exercise_items,created_at,scheduled_day,edit_version,series_id,cancelled_at&client_id=eq.' +
         userId + '&order=scheduled_day.asc.nullslast,created_at.desc'),
       api('/rest/v1/mm2_workouts?select=id,plan_id,day,minutes&owner_id=eq.' +
         userId + '&plan_id=not.is.null&order=day.desc,created_at.desc')
@@ -1416,12 +1606,15 @@ async function loadPlans() {
     for (const workout of completedWorkouts) {
       if (!completionByPlan.has(workout.plan_id)) completionByPlan.set(workout.plan_id,workout);
     }
-    const completed = rows.filter(plan => completionByPlan.has(plan.id)).length;
-    summary.textContent = 'Splnené tréningy: ' + completed + ' z ' + rows.length + ' odoslaných plánov';
+    const active = rows.filter(plan => !plan.cancelled_at);
+    const completed = active.filter(plan => completionByPlan.has(plan.id)).length;
+    summary.textContent = 'Splnené tréningy: ' + completed + ' z ' + active.length + ' odoslaných plánov' +
+      (active.length < rows.length ? ' · zrušené: ' + (rows.length - active.length) : '');
     summary.hidden = !rows.length;
     const today = lastWeek().at(-1);
     calendarData = {rows,completionByPlan,coach,today};
     renderPlanCalendar();
+    renderClientReminders(rows,completionByPlan,today,coach);
     for (const plan of rows) {
       const workout = completionByPlan.get(plan.id);
       const card = document.createElement('article');
@@ -1439,7 +1632,7 @@ async function loadPlans() {
         ? plan.exercise_items.map(splitItemLine).join('\n') : plan.exercises;
       const status = document.createElement('p');
       status.className = 'plan-state';
-      status.textContent = workout ? 'Splnené ' + progressDate(workout.day) + ' · ' + workout.minutes + ' min' :
+      status.textContent = plan.cancelled_at ? 'Zrušené' : workout ? 'Splnené ' + progressDate(workout.day) + ' · ' + workout.minutes + ' min' :
         plan.scheduled_day && plan.scheduled_day < today ? 'Po termíne' : 'Čaká na splnenie';
       card.append(heading,date,status,content);
       if (workout) {
@@ -1460,13 +1653,27 @@ async function loadPlans() {
         };
         card.append(detail);
       }
-      if (coach) {
+      if (coach && !plan.cancelled_at) {
         const edit = document.createElement('button');
         edit.type = 'button';
         edit.textContent = 'Upraviť odoslaný plán';
         edit.setAttribute('aria-label','Upraviť odoslaný plán ' + plan.title);
         edit.onclick = () => editAssignedPlan(plan);
         card.append(edit);
+        if (!workout) {
+          if (plan.series_id && plan.exercise_items?.length) {
+            const series = document.createElement('button');
+            series.type = 'button';
+            series.textContent = 'Upraviť celú sériu';
+            series.onclick = () => editEntireSeries(plan);
+            card.append(series);
+          }
+          const cancel = document.createElement('button');
+          cancel.type = 'button';
+          cancel.textContent = 'Zrušiť tento termín';
+          cancel.onclick = () => cancelOccurrence(plan);
+          card.append(cancel);
+        }
         if (!workout && !plan.scheduled_day) {
           const schedule = document.createElement('button');
           schedule.type = 'button';
@@ -1475,13 +1682,20 @@ async function loadPlans() {
           card.append(schedule);
         }
       }
-      if (!coach) {
+      if (!coach && !plan.cancelled_at) {
         const start = document.createElement('button');
         start.type = 'button';
         start.className = 'primary';
         start.textContent = workout ? 'Zopakovať tréning' : 'Začať tréning';
         start.onclick = () => beginSession({...plan,planId:workout ? null : plan.id});
         card.append(start);
+        if (!workout && plan.scheduled_day && plan.scheduled_day >= today) {
+          const reminder = document.createElement('button');
+          reminder.type = 'button';
+          reminder.textContent = 'Pridať pripomienku';
+          reminder.onclick = () => openPlanReminder(plan);
+          card.append(reminder);
+        }
       }
       byId('plansList').append(card);
     }
@@ -2521,6 +2735,13 @@ byId('sessionForm').onsubmit = async event => {
       await api('/rest/v1/mm2_workouts',body);
     } catch (error) {
       const rows = await api('/rest/v1/mm2_workouts?select=id&id=eq.' + encodeURIComponent(body.id));
+      if (!rows.length && draft.planId && currentUser === user) {
+        const [plan] = await api('/rest/v1/mm2_training_plans?select=cancelled_at&id=eq.' + encodeURIComponent(draft.planId));
+        if (plan?.cancelled_at) {
+          byId('sessionStatus').textContent = 'Tréner tento termín zrušil. Rozpísaný tréning sa neuložil.';
+          return;
+        }
+      }
       if (!rows.length) throw error;
     }
     if (currentUser !== user) return;
