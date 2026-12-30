@@ -382,6 +382,10 @@ dialog::backdrop{background:#040706bd}
       <form id="nutritionForm" hidden>
         <h3 id="nutritionFormHeading">Pridať potravinu</h3>
         <div id="nutritionPicker">
+          <div id="nutritionRecent" hidden>
+            <h4>Nedávno použité</h4>
+            <div class="exercise-controls" id="nutritionRecentFoods"></div>
+          </div>
           <label for="nutritionSearch">Hľadať potravinu</label>
           <input id="nutritionSearch" type="search" maxlength="100">
           <label for="nutritionCategory">Kategória potravín</label>
@@ -561,6 +565,40 @@ function renderNutritionFoodPicker() {
   renderNutritionPreview();
 }
 
+function recentNutritionFoods(rows) {
+  const seen = new Set();
+  return rows.filter(row => {
+    if (!foodById.has(row.food_id) || seen.has(row.food_id)) return false;
+    seen.add(row.food_id);
+    return true;
+  }).slice(0,6);
+}
+
+function renderRecentNutritionFoods(rows = []) {
+  const list = byId('nutritionRecentFoods');
+  list.replaceChildren();
+  for (const row of recentNutritionFoods(rows)) {
+    const food = foodById.get(row.food_id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = food.name;
+    button.setAttribute('aria-label','Použiť naposledy zapísanú porciu: ' + food.name);
+    button.onclick = () => {
+      if (nutritionSaving || nutritionEditing || currentUser?.role !== 'client') return;
+      nutritionRequestId = null;
+      byId('nutritionCategory').value = 'all';
+      byId('nutritionSearch').value = food.name;
+      renderNutritionFoodPicker();
+      byId('nutritionFood').value = food.id;
+      byId('nutritionQuantity').value = row.quantity;
+      renderNutritionPreview();
+      byId('nutritionQuantity').focus();
+    };
+    list.append(button);
+  }
+  byId('nutritionRecent').hidden = !list.children.length;
+}
+
 function selectedNutritionFood() {
   const food = foodById.get(byId('nutritionFood').value);
   return nutritionEditing || (food ? nutritionFoodSnapshot(food) : null);
@@ -603,6 +641,7 @@ function resetNutrition() {
   byId('nutritionStatus').textContent = '';
   byId('nutritionMeals').replaceChildren();
   byId('nutritionTotals').replaceChildren();
+  renderRecentNutritionFoods();
 }
 
 function presentNutrition() {
@@ -700,6 +739,11 @@ async function loadNutrition() {
     if (version !== nutritionRevision || !sameNutritionContext(context)) return;
     renderNutritionDay(rows,context.user.role === 'client');
     byId('nutritionStatus').textContent = '';
+    if (context.user.role === 'client') {
+      const recent = await api('/rest/v1/mm2_nutrition_entries?select=food_id,quantity&owner_id=eq.' +
+        encodeURIComponent(context.owner) + '&order=created_at.desc,id.desc&limit=50').catch(() => []);
+      if (version === nutritionRevision && sameNutritionContext(context)) renderRecentNutritionFoods(recent);
+    }
   } catch (error) {
     if (version === nutritionRevision && sameNutritionContext(context)) byId('nutritionStatus').textContent = error.message;
   }
