@@ -51,6 +51,10 @@ textarea{resize:vertical}
 .nutrition-meal{margin:16px 0}
 .nutrition-meal h3,.nutrition-entry p{margin:4px 0}
 .nutrition-entry{margin:8px 0;padding-top:8px}
+.nutrition-totals progress{width:100%;height:.65rem;accent-color:var(--accent)}
+.nutrition-goal-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nutrition-goal-inputs input{width:100%;min-width:0}
+#nutritionGoalFields{min-width:0;border:1px solid var(--edge);border-radius:11px;margin:12px 0}
 @media(max-width:600px){.nutrition-totals{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .plan-card button{margin:4px 6px 4px 0}
 .plan-reminders{border:1px solid var(--edge);border-radius:11px;padding:12px;margin:12px 0}
@@ -122,6 +126,7 @@ time{font-size:13px;display:block}
 dialog{background:#191f1e;color:inherit;border:1px solid var(--edge);border-radius:20px;padding:26px;width:min(94%,440px)}
 dialog::backdrop{background:#040706bd}
 .session-dialog{max-height:90vh;overflow:auto;width:min(94%,600px)}
+#nutritionCopyDialog{max-height:90dvh;overflow:auto}
 .session-hint{margin:12px 0}
 .session-exercise{padding:16px 0;border-top:1px solid var(--edge)}
 .session-exercise h3{margin:0 0 8px;overflow-wrap:anywhere}
@@ -379,6 +384,27 @@ dialog::backdrop{background:#040706bd}
       <label for="nutritionDate">Dátum stravovacieho denníka</label>
       <input id="nutritionDate" type="date" min="2000-01-01" max="9999-12-31" required>
       <div id="nutritionTotals" class="nutrition-totals" aria-label="Denné kalórie a makrá"></div>
+      <p id="nutritionGoalStatus" role="status"></p>
+      <form id="nutritionGoalForm" hidden>
+        <fieldset id="nutritionGoalFields">
+          <legend>Denné ciele klienta</legend>
+          <div class="nutrition-goal-inputs">
+            <label>Kalórie (kcal)
+              <input name="kcal" type="number" inputmode="numeric" min="1" max="20000" required>
+            </label>
+            <label>Bielkoviny (g)
+              <input name="p" type="number" inputmode="decimal" min="0" max="5000" step="0.1" required>
+            </label>
+            <label>Sacharidy (g)
+              <input name="c" type="number" inputmode="decimal" min="0" max="5000" step="0.1" required>
+            </label>
+            <label>Tuky (g)
+              <input name="f" type="number" inputmode="decimal" min="0" max="5000" step="0.1" required>
+            </label>
+          </div>
+          <button type="submit" class="primary">Uložiť ciele</button>
+        </fieldset>
+      </form>
       <form id="nutritionForm" hidden>
         <h3 id="nutritionFormHeading">Pridať potravinu</h3>
         <div id="nutritionPicker">
@@ -406,6 +432,21 @@ dialog::backdrop{background:#040706bd}
       </form>
       <p id="nutritionStatus" role="status"></p>
       <div id="nutritionMeals"></div>
+      <dialog id="nutritionCopyDialog" aria-labelledby="nutritionCopyTitle">
+        <form id="nutritionCopyForm">
+          <h3 id="nutritionCopyTitle">Kopírovať jedlo</h3>
+          <label for="nutritionCopyDate">Dátum kópie</label>
+          <input id="nutritionCopyDate" type="date" min="2000-01-01" max="9999-12-31" required>
+          <label for="nutritionCopyMeal">Jedlo v cieľovom dni</label>
+          <select id="nutritionCopyMeal" required></select>
+          <p>Potraviny sa pridajú k existujúcim zápisom.</p>
+          <p id="nutritionCopyStatus" role="status"></p>
+          <div class="exercise-controls">
+            <button type="submit" class="primary" id="nutritionCopySave">Vytvoriť kópiu</button>
+            <button type="button" id="nutritionCopyCancel">Zrušiť kopírovanie</button>
+          </div>
+        </form>
+      </dialog>
       <small>Hodnoty z databázy sú orientačné. Kalórie počítame zo zapísaných makier.</small>
     </details>
   </section>
@@ -499,6 +540,14 @@ let nutritionRevision = 0;
 let nutritionEditing = null;
 let nutritionRequestId = null;
 let nutritionSaving = false;
+let nutritionGoalSaving = false;
+let nutritionCopy = null;
+let nutritionCopySaving = false;
+const nutritionGoalPath = '/rest/v1/mm2_nutrition_goals?owner_id=eq.';
+const nutritionMetrics = [
+  ['kcal','Kalórie','kcal'], ['p','Bielkoviny','g'],
+  ['c','Sacharidy','g'], ['f','Tuky','g']
+];
 
 function nutritionValue(row) {
   const scale = Number(row.quantity) * Number(row.unit_grams) / 100;
@@ -641,6 +690,10 @@ function resetNutrition() {
   byId('nutritionStatus').textContent = '';
   byId('nutritionMeals').replaceChildren();
   byId('nutritionTotals').replaceChildren();
+  byId('nutritionGoalForm').reset();
+  byId('nutritionGoalStatus').textContent = '';
+  byId('nutritionCopyDialog').close();
+  nutritionCopy = null;
   renderRecentNutritionFoods();
 }
 
@@ -648,6 +701,7 @@ function presentNutrition() {
   const {user,owner} = nutritionContext();
   byId('nutritionSection').hidden = !user || !owner;
   byId('nutritionForm').hidden = user?.role !== 'client';
+  byId('nutritionGoalForm').hidden = user?.role !== 'coach' || !owner;
 }
 
 function editNutritionEntry(entry) {
@@ -664,22 +718,33 @@ function editNutritionEntry(entry) {
   byId('nutritionQuantity').focus();
 }
 
-function renderNutritionDay(rows, editable) {
+function renderNutritionDay(rows, editable, goals) {
   const macros = nutritionTotals(rows);
   const totals = byId('nutritionTotals');
   totals.replaceChildren();
-  for (const [label,value] of [
-    ['Kalórie',nutritionFormat(Math.round(macros.kcal)) + ' kcal'],
-    ['Bielkoviny',nutritionFormat(macros.p) + ' g'],
-    ['Sacharidy',nutritionFormat(macros.c) + ' g'],
-    ['Tuky',nutritionFormat(macros.f) + ' g']
-  ]) {
+  for (const [key,label,unit] of nutritionMetrics) {
     const metric = document.createElement('div');
     const title = document.createElement('small');
     const amount = document.createElement('strong');
     title.textContent = label;
-    amount.textContent = value;
+    const consumed = key === 'kcal' ? Math.round(macros[key]) : macros[key];
+    amount.textContent = nutritionFormat(consumed) + ' ' + unit;
     metric.append(title,amount);
+    if (goals) {
+      const target = Number(goals[key]);
+      const progressText = document.createElement('small');
+      const percent = target > 0 ? Math.round(macros[key] / target * 100) : null;
+      progressText.textContent = 'Cieľ ' + nutritionFormat(target) + ' ' + unit +
+        (percent === null ? '' : ' · ' + nutritionFormat(percent) + ' %');
+      metric.append(progressText);
+      if (target > 0) {
+        const progress = document.createElement('progress');
+        progress.max = target;
+        progress.value = Math.min(macros[key],target);
+        progress.setAttribute('aria-label',label + ' – plnenie cieľa');
+        metric.append(progress);
+      }
+    }
     totals.append(metric);
   }
   const meals = byId('nutritionMeals');
@@ -694,6 +759,14 @@ function renderNutritionDay(rows, editable) {
     const subtotal = document.createElement('small');
     subtotal.textContent = nutritionLine(nutritionTotals(entries));
     group.append(heading,subtotal);
+    if (editable) {
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Kopírovať jedlo';
+      copy.setAttribute('aria-label','Kopírovať jedlo: ' + slot.name);
+      copy.onclick = () => openNutritionCopy(slot,entries);
+      group.append(copy);
+    }
     for (const entry of entries) {
       const item = document.createElement('article');
       item.className = 'plan-card nutrition-entry';
@@ -723,6 +796,107 @@ function renderNutritionDay(rows, editable) {
   if (!rows.length) meals.textContent = 'Na tento deň ešte nemáš zapísané jedlo.';
 }
 
+function renderNutritionGoals(goals, editable, failed) {
+  const form = byId('nutritionGoalForm');
+  if (editable) {
+    for (const [key] of nutritionMetrics) form.elements.namedItem(key).value = goals?.[key] ?? '';
+  }
+  byId('nutritionGoalFields').disabled = failed || nutritionGoalSaving;
+  byId('nutritionGoalStatus').textContent = failed ? 'Ciele sa nepodarilo načítať. Otvor denník znova.' :
+    (!editable && !goals ? 'Tréner zatiaľ nenastavil denné ciele.' : '');
+}
+
+async function saveNutritionGoals(event) {
+  event.preventDefault();
+  const context = nutritionContext();
+  if (nutritionGoalSaving || context.user?.role !== 'coach' || !context.owner) return;
+  const values = new FormData(event.currentTarget);
+  const fields = Object.fromEntries(nutritionMetrics.map(([key]) => [key,Number(values.get(key))]));
+  const path = nutritionGoalPath + encodeURIComponent(context.owner);
+  nutritionGoalSaving = true;
+  byId('nutritionGoalFields').disabled = true;
+  byId('nutritionGoalStatus').textContent = 'Ukladám ciele…';
+  try {
+    await api(path,{owner_id:context.owner,...fields},'PUT');
+    nutritionGoalSaving = false;
+    if (sameNutritionContext(context)) {
+      await loadNutrition();
+      if (sameNutritionContext(context) && !byId('nutritionGoalStatus').textContent) {
+        byId('nutritionGoalStatus').textContent = 'Denné ciele boli uložené.';
+      }
+    } else if (currentUser === context.user) {
+      await loadNutrition();
+    }
+  } catch {
+    nutritionGoalSaving = false;
+    if (sameNutritionContext(context)) {
+      byId('nutritionGoalFields').disabled = false;
+      byId('nutritionGoalStatus').textContent = 'Ciele sa nepodarilo uložiť. Skús to znova.';
+    } else if (currentUser === context.user) {
+      await loadNutrition();
+    }
+  }
+}
+
+function openNutritionCopy(slot, entries) {
+  const context = nutritionContext();
+  if (context.user?.role !== 'client' || nutritionCopySaving) return;
+  nutritionCopy = {context,slot,entries};
+  byId('nutritionCopyTitle').textContent = 'Kopírovať jedlo: ' + slot.name;
+  const today = lastWeek().at(-1);
+  byId('nutritionCopyDate').value = context.day === today ? addCalendarDays(today,1) : today;
+  byId('nutritionCopyMeal').value = slot.id;
+  byId('nutritionCopyStatus').textContent = '';
+  byId('nutritionCopyDialog').showModal();
+}
+
+async function saveNutritionCopy(event) {
+  event.preventDefault();
+  const copy = nutritionCopy;
+  if (!copy || nutritionCopySaving || !sameNutritionContext(copy.context)) return;
+  const day = byId('nutritionCopyDate').value;
+  const meal = byId('nutritionCopyMeal').value;
+  if (day === copy.context.day && meal === copy.slot.id) {
+    byId('nutritionCopyStatus').textContent = 'Vyber iný dátum alebo iné jedlo.';
+    return;
+  }
+  if (!copy.pending || copy.pending[0].day !== day || copy.pending[0].meal !== meal) {
+    copy.pending = copy.entries.map(({food_id,food_name,quantity,unit,unit_grams,p100,c100,f100}) => ({
+      id:crypto.randomUUID(),day,meal,food_id,food_name,quantity,unit,unit_grams,p100,c100,f100
+    }));
+  }
+  const endpoint = '/rest/v1/mm2_nutrition_entries';
+  const controls = Array.from(event.currentTarget.querySelectorAll('input,select,button'));
+  nutritionCopySaving = true;
+  controls.forEach(control => { control.disabled = true; });
+  byId('nutritionCopyStatus').textContent = 'Kopírujem jedlo…';
+  try {
+    try {
+      await api(endpoint,copy.pending);
+    } catch (error) {
+      for (let offset = 0; offset < copy.pending.length; offset += 50) {
+        if (!sameNutritionContext(copy.context)) return;
+        const ids = copy.pending.slice(offset,offset + 50).map(row => row.id);
+        const rows = await api(endpoint + '?select=id&id=in.(' + ids.join(',') + ')');
+        if (rows.length !== ids.length) throw error;
+      }
+    }
+    if (!sameNutritionContext(copy.context)) return;
+    byId('nutritionCopyDialog').close();
+    await nutritionChangeDay(day);
+    if (nutritionContext().user === copy.context.user && byId('nutritionDate').value === day &&
+        !byId('nutritionStatus').textContent) {
+      byId('nutritionStatus').textContent = 'Jedlo bolo skopírované.';
+    }
+  } catch {
+    if (sameNutritionContext(copy.context)) byId('nutritionCopyStatus').textContent =
+      'Kópiu sa nepodarilo potvrdiť. Skús to znova s rovnakým dátumom a jedlom.';
+  } finally {
+    nutritionCopySaving = false;
+    controls.forEach(control => { control.disabled = false; });
+  }
+}
+
 async function loadNutrition() {
   const version = ++nutritionRevision;
   const context = nutritionContext();
@@ -730,14 +904,18 @@ async function loadNutrition() {
   byId('nutritionMeals').replaceChildren();
   byId('nutritionTotals').replaceChildren();
   byId('nutritionStatus').textContent = '';
+  byId('nutritionGoalStatus').textContent = '';
+  byId('nutritionGoalFields').disabled = true;
   if (!context.owner || !byId('nutritionDate').validity.valid || !byId('nutritionSection').open) return;
   byId('nutritionStatus').textContent = 'Načítavam denník…';
   try {
-    const rows = await api('/rest/v1/mm2_nutrition_entries?select=id,meal,food_id,food_name,quantity,unit,unit_grams,p100,c100,f100,edit_version' +
+    const [rows, goals] = await Promise.all([api('/rest/v1/mm2_nutrition_entries?select=id,meal,food_id,food_name,quantity,unit,unit_grams,p100,c100,f100,edit_version' +
       '&owner_id=eq.' + encodeURIComponent(context.owner) + '&day=eq.' + encodeURIComponent(context.day) +
-      '&order=created_at.asc,id.asc');
+      '&order=created_at.asc,id.asc'),
+      api(nutritionGoalPath + encodeURIComponent(context.owner) + '&select=kcal,p,c,f').catch(() => null)]);
     if (version !== nutritionRevision || !sameNutritionContext(context)) return;
-    renderNutritionDay(rows,context.user.role === 'client');
+    renderNutritionDay(rows,context.user.role === 'client',goals?.[0]);
+    renderNutritionGoals(goals?.[0],context.user.role === 'coach',goals === null);
     byId('nutritionStatus').textContent = '';
     if (context.user.role === 'client') {
       const recent = await api('/rest/v1/mm2_nutrition_entries?select=food_id,quantity&owner_id=eq.' +
@@ -753,7 +931,7 @@ function nutritionChangeDay(day) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < '2000-01-01') return;
   byId('nutritionDate').value = day;
   resetNutritionEditor();
-  loadNutrition();
+  return loadNutrition();
 }
 
 async function saveNutritionEntry(event) {
@@ -823,7 +1001,10 @@ function initNutrition() {
   for (const category of nutritionCatalog.FOOD_CATEGORIES.filter(item => !['recent','scanned'].includes(item.id))) {
     byId('nutritionCategory').add(new Option(category.name,category.id));
   }
-  for (const slot of nutritionCatalog.MEAL_SLOTS) byId('nutritionMeal').add(new Option(slot.name,slot.id));
+  for (const slot of nutritionCatalog.MEAL_SLOTS) {
+    byId('nutritionMeal').add(new Option(slot.name,slot.id));
+    byId('nutritionCopyMeal').add(new Option(slot.name,slot.id));
+  }
   byId('nutritionSection').ontoggle = () => { if (byId('nutritionSection').open) loadNutrition(); };
   byId('nutritionSearch').oninput = byId('nutritionCategory').onchange = () => {
     nutritionRequestId = null;
@@ -840,6 +1021,13 @@ function initNutrition() {
   };
   byId('nutritionCancel').onclick = () => resetNutritionEditor();
   byId('nutritionForm').onsubmit = saveNutritionEntry;
+  byId('nutritionGoalForm').onsubmit = saveNutritionGoals;
+  byId('nutritionCopyForm').onsubmit = saveNutritionCopy;
+  byId('nutritionCopyCancel').onclick = () => byId('nutritionCopyDialog').close();
+  byId('nutritionCopyDialog').oncancel = event => {
+    if (nutritionCopySaving) event.preventDefault();
+  };
+  byId('nutritionCopyDialog').onclose = () => { nutritionCopy = null; };
   byId('nutritionDate').onchange = () => {
     resetNutritionEditor();
     byId('nutritionDate').reportValidity();
